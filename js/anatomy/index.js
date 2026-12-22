@@ -95,7 +95,7 @@ export class Anatomy {
     const left = Math.min(Math.max(w * .325, 400), 524); return { x: left, y: 96, w: w - left - this.gutter, h: h - 96 - 118 };
   }
   layout() {
-    this.dock();
+    this.dock(); this.resize = false;
     if (!this.built || this.flat) return; const w = innerWidth, h = innerHeight; this.w = w; this.h = h; this.gutter = Math.max(24, w - this.el.bar.getBoundingClientRect().right || 0); for (const t of Object.values(this.el.tag)) t.w = 0;
     this.stage.setSize(w, h, this.pixels(this.scale)); const r = this.R = this.region(), c = this.stage.camera; c.aspect = w / h;
     c.setViewOffset(w, h, w / 2 - (r.x + r.w / 2), h / 2 - (r.y + r.h / 2), w, h); this.refit(); if (!this.sel && this.goal.zoom <= 1.05) this.fitS = Math.max(this.fit.s, this.measure(this.craft.isOpen, this.goal.az, this.goal.el).s); this.cur ??= this.fitS; this.dirty = Math.max(this.dirty, 3); this.crisp = false;
@@ -139,6 +139,7 @@ export class Anatomy {
     if (!this.active || !this.built || this.flat) return;
     const ms = now - (this.last || now), dt = Math.min(ms / 1000, .1); this.last = now; this.t += dt;
     if (innerWidth !== this.w || innerHeight !== this.h) { this.layout(); if (!this.sel && this.goal.zoom <= 1.001) this.home(); }
+    else if (this.resize) this.layout();     // a new size wipes the canvas, so it is only given just before a picture is drawn
     // left alone after opening, it shows the best part by itself: the field comes on and the craft leaves its stands
     if (this.phase === 'lift') { if (this.touched || this.sel || this.chapter || !this.craft.isOpen || this.craft.field) this.phase = null; else if (this.craft.openness() > .98 && (this.phaseT += dt) > 2.2) this.field(true); }
     if (this.phase === 'hold' && (this.phaseT += Math.min(ms / 1000, 1)) > HOLD) { this.phase = 'lift'; this.phaseT = 0; this.craft.setOpen(true); if (this.touched) { this.refit(); this.turn(0, 0); } else this.home(); this.ui(); }
@@ -170,9 +171,9 @@ export class Anatomy {
     const m = this.times.sort((a, b) => a - b)[n >> 1]; this.times = []; this.top ??= this.top0 = this.scale;
     if (m > 26) {
       this.quiet = 0; if (this.tried) this.top = this.scale * .78;
-      const least = this.tier === 'low' ? .75 : .9; if (this.scale > least + .01) { this.scale = m > 90 ? least : Math.max(least, this.scale * .78); this.layout(); this.warm = 0; }
+      const least = this.tier === 'low' ? .75 : .9; if (this.scale > least + .01) { this.scale = m > 90 ? least : Math.max(least, this.scale * .78); this.resize = true; this.warm = 0; }
       else if (m > 250) { this.stage.rest(); this.flatten(); }
-    } else if (this.scale < this.top && m < 17.8 && (this.quiet = (this.quiet || 0) + 1) > 16) { this.quiet = 0; this.tried = true; this.scale = Math.min(this.top, this.scale / .78); this.layout(); }
+    } else if (this.scale < this.top && m < 17.8 && (this.quiet = (this.quiet || 0) + 1) > 16) { this.quiet = 0; this.tried = true; this.scale = Math.min(this.top, this.scale / .78); this.resize = true; }
   }
 
   /* ---------------- pointing ---------------- */
