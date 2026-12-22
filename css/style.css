@@ -770,16 +770,16 @@ body.coarse .ship-card { scroll-snap-align: start; }
 
 /* ================= PILOTS ================= */
 /* six slabs of livery from top to bottom; the open one takes the room of the others */
-.pilots { background: var(--white); }
+.pilots { background: var(--white); --side: max(25vw, 330px, var(--page-x) + min(372px, 25vw - 76px)); --in: calc((100vw - var(--side)) * .6); }   /* the column of the title, side margin included, and an open slab */
 .scene.pilots:not([data-zone]):not(.fleet) { flex-direction: row; justify-content: stretch; align-items: stretch; padding: 80px 0 0; }
-.pilots__head { flex: none; width: max(25vw, 330px); padding: calc(var(--top) - 80px) 28px var(--dock) var(--page-x); }
-.pilots__head .h2 { font-size: min(4vw, 11vh); }
+.pilots__head { flex: none; width: var(--side); padding: calc(var(--top) - 80px) 28px var(--dock) var(--page-x); }
+.pilots__head .h2 { font-size: min(4vw, 11vh, 76px); }
 .pilots__head p { margin: 22px 0 0; color: var(--ink-2); max-width: 20em; text-wrap: pretty; }
 .pilots__row { flex: 1; min-width: 0; display: flex; }
 .slab { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; background: var(--ground); color: var(--on); cursor: pointer; transition: flex-grow .85s var(--ease), opacity .6s, transform 1s var(--ease); transition-delay: 0s, calc(var(--d) * 60ms), calc(var(--d) * 60ms); }
 .slab.reveal { transform: translateY(100%); opacity: 1; } .slab.reveal.in { transform: none; }
 .slab.open { flex-grow: 7.5; cursor: default; }
-.slab__band { position: absolute; left: 50%; width: 1600px; margin-left: -800px; top: 18%; height: 34%; background: var(--band); border: solid var(--edge); border-width: 14px 0; transform: rotate(-12deg); transition: transform .85s var(--ease); }
+.slab__band { position: absolute; left: 50%; width: max(1600px, 90vw); margin-left: min(-800px, -45vw); top: 18%; height: 34%; background: var(--band); border: solid var(--edge); border-width: 14px 0; transform: rotate(-12deg); transition: transform .85s var(--ease); }
 .slab:not(.open):hover .slab__band { transform: rotate(-12deg) translateY(-12px); }
 .slab__no { position: absolute; z-index: 1; left: 0; right: 0; top: 18px; text-align: center; font-family: var(--f-display); font-size: 34px; line-height: 1; transition: opacity .3s; }
 .slab__tab { position: absolute; z-index: 2; inset: 0; width: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 18px; padding: 0 0 max(24px, 3vh); color: inherit; transition: opacity .3s .25s; }
@@ -788,20 +788,21 @@ body.coarse .ship-card { scroll-snap-align: start; }
 .slab__tab:focus-visible { outline: 3px solid var(--on); outline-offset: -7px; }
 .slab.open :is(.slab__tab, .slab__no) { opacity: 0; pointer-events: none; transition: opacity .15s; }
 /* the inside keeps the width of an open slab, so nothing in it moves while the slab opens */
-.slab__in { position: absolute; z-index: 1; inset: 0 auto 0 0; width: calc((100vw - max(25vw, 330px)) * .6); opacity: 0; transition: opacity .2s; }
+.slab__in { position: absolute; z-index: 1; inset: 0 auto 0 0; width: var(--in); opacity: 0; transition: opacity .2s; }
 .slab.open .slab__in { opacity: 1; transition: opacity .4s .2s; }
 .slab__craft { position: absolute; left: 7%; right: 7%; top: 13%; height: 47%; color: var(--on-band); }
 .slab__craft.print, .slab__craft .print { transform: scale(.86); }
 .slab__craft > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform: translateX(-50%) scale(.86); transition: transform 1s var(--ease); }
 .slab.open .slab__craft > * { transform: none; animation: ag 6s ease-in-out 1s infinite; }
 .slab__txt { position: absolute; left: clamp(20px, 2.4vw, 46px); right: clamp(20px, 2.4vw, 46px); bottom: calc(var(--dock) + 6px); }
-.slab__txt h3 { margin: 6px 0 8px; font-family: var(--f-display); font-weight: 400; font-size: min(3.05vw, 7vh); line-height: 1; letter-spacing: -.05em; text-transform: uppercase; white-space: nowrap; }
+.slab__txt h3 { margin: 6px 0 8px; font-family: var(--f-display); font-weight: 400; font-size: min(var(--in) * .0678, 7vh); line-height: 1; letter-spacing: -.05em; text-transform: uppercase; white-space: nowrap; }
 .slab__txt p { margin: 0; max-width: 34em; line-height: 1.45; text-wrap: pretty; }
 .slab__txt .slab__note { font-weight: 700; font-size: clamp(18px, 1.5vw, 25px); }
 .slab__go { position: absolute; right: 0; top: 0; }
 .slab__go { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; margin-top: -14px; padding: 0 14px; background: var(--on); color: var(--ground); font-weight: 600; font-size: 15px; }
 .slab__go::after, .year__go::after { content: "→"; }
 .slab__go:hover { background: var(--band); color: var(--on-band); }
+@media (min-width: 901px) and (max-width: 1240px) { .slab__go { position: static; margin-top: 12px; } }
 @media (min-width: 901px) and (max-height: 860px) { .scene.pilots:not([data-zone]):not(.fleet) { padding-top: 68px; } .pilots__head { padding-top: calc(var(--top) - 68px); } }
 @media (max-width: 900px) and (orientation: portrait) {
   .scene.pilots:not([data-zone]):not(.fleet) { flex-direction: column; padding: calc(var(--head) + 2px) 0 var(--dock); }

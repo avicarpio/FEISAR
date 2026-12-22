@@ -92,7 +92,8 @@ export class Anatomy {
   region() {
     const w = innerWidth, h = innerHeight;
     if (w <= 900) return w > h ? { x: w * .44, y: 54, w: w * .56, h: h - 118 } : { x: 0, y: 112, w, h: h * (w >= 600 ? .5 : h < 700 ? .3 : .4) };
-    const left = Math.min(Math.max(w * .325, 400), 524); return { x: left, y: 96, w: w - left - this.gutter, h: h - 96 - 118 };
+    const more = Math.max(0, this.gutter - 76), left = Math.min(Math.max(w * .325, 400), 524) + more;     // on a wide screen the text stands further in, and the craft may use half of the margin on the right
+    return { x: left, y: 96, w: w - left - this.gutter + more / 2, h: h - 96 - 118 };
   }
   layout() {
     this.dock(); this.resize = false;
@@ -217,7 +218,7 @@ export class Anatomy {
     const R = this.R, list = [], put = (t, on) => { for (const e of [t.el, t.line, t.dot]) e.classList.toggle('on', on); if (!on) t.was = null; };
     for (const s of SYSTEMS) { const t = this.el.tag[s.id], on = want.includes(s) && !!this.craft.asm[s.id]; if (on) list.push({ t, s, ...this.anchor(s), w: t.w || (t.w = t.el.offsetWidth) }); else put(t, false); }
     if (phone) { for (const q of list) put(q.t, true); return this.badges(list); }
-    const near = this.section.classList.contains('is-close'), lo = R.x + (near ? 90 : 6), hi = this.w - this.gutter;
+    const near = this.section.classList.contains('is-close'), lo = R.x + (near ? 90 : 6), hi = R.x + R.w;
     for (const side of [-1, 1]) {
       let row = list.filter(q => (seen ? (q.y < R.y + R.h * .6 ? -1 : 1) : q.s.tag === 't' ? -1 : 1) === side), plan = null;
       while (row.length && !(plan = this.plan(row, side, seen && side > 0 ? 1 : 2, lo, hi))) { // no room for all: leave out the least important one that makes the rest fit
