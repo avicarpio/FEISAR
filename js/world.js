@@ -180,11 +180,11 @@ const shipRoot = new THREE.Group();
 const ship = new THREE.Group();
 shipRoot.add(ship);
 scene.add(shipRoot);
-const REVEAL = { value: 6 }, WIRE_ALL = { value: 0 }, TIME = { value: 0 };
+const REVEAL = { value: 6 }, WIRE_ALL = { value: 0 }, TIME = { value: 0 }, OPEN = { value: 0 };
 const parts = [];          // { node, base, off }
 const plumes = [];
 const anchors = {};        // ship-local label anchors
-const emitters = new THREE.Group(), emitterOff = new THREE.Vector3(0, -.85, .8);
+const emitters = new THREE.Group(), emitterOff = new THREE.Vector3(0, -1.25, .3);
 ship.add(emitters);
 let shipReady = false;
 
@@ -198,33 +198,83 @@ const wireMat = new THREE.ShaderMaterial({
       gl_FragColor = vec4(.1, 1.1, 2.2, a * (.7 + .3 * sin(uTime * 30. + vW.z * 12.))); }`,
 });
 
+// vCraft is the place on the craft at rest (the parts are modelled around its origin, see onCraft)
+const LIGHTS = `
+    // position lights as on ships and aircraft: red to port, green to starboard (the livery came with them the other way round)
+    vec3 navLights(vec3 c) { return vCraft.z < -1.9 && abs(vCraft.x) > .5 && max(c.r, c.g) > 2. * c.b && (c.r > 4. * c.g || c.g > 3. * c.r) ? c.grb : c; }
+`;
 function patchReveal(m) {
+  const body = m.name === 'Body';
   m.onBeforeCompile = sh => {
-    sh.uniforms.uReveal = REVEAL;
-    sh.vertexShader = 'varying vec3 vRevealW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vRevealW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform float uReveal; varying vec3 vRevealW;\n' + sh.fragmentShader
+    Object.assign(sh.uniforms, { uReveal: REVEAL, uOpen: OPEN });
+    sh.vertexShader = 'varying vec3 vRevealW, vCraft;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vRevealW = (modelMatrix * vec4(transformed, 1.0)).xyz; vCraft = position;');
+    sh.fragmentShader = 'uniform float uReveal, uOpen; varying vec3 vRevealW, vCraft;\n' + LIGHTS + sh.fragmentShader
       .replace('void main() {', 'void main() {\n if (vRevealW.z < uReveal) discard;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(.25, .9, 1.6) * 5. * (1. - smoothstep(0., .22, vRevealW.z - uReveal));');
-    // inside faces of the hull panels (seen once the craft is exploded): plain dark composite, no livery
-    if (m.name === 'Body') sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(.1, .11, .12);');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (m.name === 'Glow' ? ' totalEmissiveRadiance = navLights(totalEmissiveRadiance);\n' : '') + ' totalEmissiveRadiance += vec3(.25, .9, 1.6) * 5. * (1. - smoothstep(0., .22, vRevealW.z - uReveal));')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + (m.name === 'Glow' ? ' diffuseColor.rgb = navLights(diffuseColor.rgb);' : '') + (body ? `
+        // inside faces of the hull panels, seen once the craft is open: bare composite with its frames and stringers
+        if (!gl_FrontFacing) {
+          vec2 rib = abs(fract(vec2(vCraft.z * 2.6, (abs(vCraft.x) + vCraft.y) * 3.2)) - .5);
+          float beam = max(smoothstep(.40, .43, rib.x), smoothstep(.43, .455, rib.y) * .7);
+          diffuseColor.rgb = mix(vec3(.1, .11, .12), mix(vec3(.34, .40, .48), vec3(.62, .69, .78), beam), uOpen);
+        }` : ''));
+    if (body) sh.fragmentShader = sh.fragmentShader
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (!gl_FrontFacing) roughnessFactor = .8;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n if (!gl_FrontFacing) metalnessFactor = 0.;');
   };
-  m.customProgramCacheKey = () => 'reveal' + (m.name === 'Body' ? '-body' : '');
+  m.customProgramCacheKey = () => 'reveal' + (body ? '-body' : m.name === 'Glow' ? '-glow' : '');
   m.needsUpdate = true;
 }
 
-// exploded-view offsets by part name, and how far apart the parts go
-const SPREAD = 1.35;
+// exploded view: how far each section goes from its place (model units: x to port, y up, z to the nose)
 const EXPLODE = [
-  [/^canopy_glass/, [0, 1.7, .3]], [/^canopy_frame/, [0, 1.25, .3]], [/^cockpit/, [0, .75, .6]],
-  [/^nose/, [0, .1, 1.5]], [/^side_R/, [1.9, .1, -.4]], [/^side_L/, [-1.9, .1, -.4]],
-  [/^rear/, [0, .3, -2.4]], [/^glow/, [0, -.85, .8]],
+  [/^canopy_glass/, [0, 2.9, .4]], [/^canopy_frame/, [0, 2.05, .4]], [/^cockpit/, [0, 1.15, .4]],
+  [/^nose/, [0, 0, 1.7]], [/^side_R/, [3.1, .1, -.2]], [/^side_L/, [-2.7, .1, -.2]],
+  [/^rear/, [0, .5, -2.6]], [/^glow/, [0, -1.25, .3]],
 ];
+// the file has a few loose panels, and all its lights in one mesh. Each piece belongs to the section it is built into,
+// so that nothing is left floating when the craft opens. c: centre of the piece, n: its triangles
+const OWNER = {
+  glow: (c, n) => {
+    const x = Math.abs(c.x);
+    if (n === 20) return 'glow';                                 // the long keel light, over the emitters
+    if (c.z > 4) return 'nose';
+    if (c.y > .75) return c.z > 1.2 ? 'canopy_frame' : 'cockpit';
+    if (c.z < -3 || c.z < -1.9 && (x < .05 || x > .34 && x < .5)) return 'rear';
+    return c.z < -1.9 || c.y < .06 ? 'hull' : c.x > 0 ? 'side_R' : 'side_L';
+  },
+  hull: (c, n) => n > 60 ? 'hull' : c.z > 1.2 ? 'nose' : c.x > 0 ? 'side_R' : 'side_L',
+};
+function sortPieces(root) {
+  for (const node of root.children) {                            // the sections are modelled around the origin of the craft; the anatomy keeps the untouched geometry
+    node.geometry = node.geometry.clone().translate(node.position.x, node.position.y, node.position.z);
+    node.position.set(0, 0, 0);
+  }
+  for (const [name, owner] of Object.entries(OWNER)) {
+    const node = root.children.find(o => o.name === name); if (!node) continue;
+    const g = node.geometry, p = g.attributes.position, idx = [...g.index.array], up = new Map(), at = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(3)).join();
+    const top = k => { while (up.get(k) !== k) k = up.get(k); return k; }, keys = Array.from({ length: p.count }, (_, i) => at(i));
+    keys.forEach(k => up.set(k, k));
+    for (let i = 0; i < idx.length; i += 3) { up.set(top(keys[idx[i + 1]]), top(keys[idx[i]])); up.set(top(keys[idx[i + 2]]), top(keys[idx[i]])); }
+    const pieces = new Map(), moved = {};
+    for (let i = 0; i < idx.length; i += 3) { const k = top(keys[idx[i]]); if (!pieces.has(k)) pieces.set(k, []); pieces.get(k).push(idx[i], idx[i + 1], idx[i + 2]); }
+    for (const tri of pieces.values()) {
+      const box = new THREE.Box3(); tri.forEach(i => box.expandByPoint(new THREE.Vector3().fromBufferAttribute(p, i)));
+      const to = owner(box.getCenter(new THREE.Vector3()), tri.length / 3); (moved[to] = moved[to] || []).push(...tri);
+    }
+    for (const [to, tri] of Object.entries(moved)) {
+      const home = root.children.find(o => o.name === to), all = g.clone(); all.setIndex(tri); const part = all.toNonIndexed();      // only its own points, so that its size can be measured
+      if (to === name || !home) node.geometry = part; else home.add(new THREE.Mesh(part, node.material));
+    }
+  }
+}
 
 const onCraft = async gltf => {
   const root = gltf.scene;
   // the anatomy scene opens the same craft: keep a copy at rest, with its own materials and the same textures
   const atRest = root.clone(true); atRest.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
   window.FEISAR_WORLD = { renderer, model: atRest };
+  sortPieces(root);
   ship.add(root);
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
@@ -237,7 +287,7 @@ const onCraft = async gltf => {
   });
   root.traverse(o => {
     if (!o.isMesh) return;
-    o.castShadow = true; o.receiveShadow = true;
+    o.castShadow = o.receiveShadow = o.material.name !== 'Glow';       // a light casts no shadow
     const m = o.material;
     if (m.name === 'Body') { m.envMapIntensity = .55; }          // satin livery: keep the colours saturated
     if (m.name === 'Glass') { m.envMapIntensity = 1.6; }
@@ -251,7 +301,7 @@ const onCraft = async gltf => {
   for (const [x, z, long] of [[0, 2.11, 1.5], [0, .55, 1.5], [1.12, -1.64, 1], [-1.12, -1.64, 1]]) {
     const em = new THREE.Group(), base = new THREE.Mesh(bed, dark), ring = new THREE.Mesh(coil, lit);
     base.castShadow = true; ring.position.y = .09; em.add(base, ring);
-    em.position.set(x, -.2, z); em.scale.set(.8, 1, .8 * long); emitters.add(em);
+    em.position.set(x, -.5, z); em.scale.set(.9, 1, .9 * long); emitters.add(em);
   }
   emitters.visible = false;
   // labels of the engineering scene: a leader line, a halo and a dot each
@@ -262,7 +312,7 @@ const onCraft = async gltf => {
     const g = svg('g'), path = svg('path'), halo = svg('circle', 'halo'), dot = svg('circle');
     g.append(path, halo, dot); engLines.append(g);
     lab.classList.toggle('flip', b.side === 'l');
-    engItems.push({ n, lab, part, side: b.side, rise: b.rise || 0, near: !!b.near, at: anchors[b.part].clone().add(new THREE.Vector3(...(b.at || [0, 0, 0]))), g, path, halo, dot });
+    engItems.push({ n, lab, part, side: b.side, at: anchors[b.part].clone().add(new THREE.Vector3(...(b.at || [0, 0, 0]))), g, path, halo, dot });
   });
   // engine exhaust: two nested additive cones per nozzle (soft sheath + white-hot core) with a shader that fades
   // along the length and towards the silhouette, plus travelling shock bands and flicker
@@ -305,9 +355,9 @@ const onCraft = async gltf => {
   };
   plume(0, .43, .22, 2.6); plume(.92, .15, .2, 2.2); plume(-.92, .15, .2, 2.2);
   // compile, upload and measure while the boot screen is still up: the first frame the visitor sees is already smooth
-  await warmUp();
+  try { await warmUp(); } catch (err) { console.warn('FEISAR: warm-up skipped', err); }      // it is only a rehearsal
   shipReady = true;
-  document.body.classList.remove('still');
+  document.body.classList.remove('still', 'no-webgl');
   window.dispatchEvent(new Event('feisar:model-ready'));
   // the test circuit is built and compiled in idle time: doing it on the first jump to the track
   // froze the main thread for ~200 ms mid-warp, so the transition bars vanished in one hard cut
@@ -488,7 +538,7 @@ const resize = () => {
   composer.setSize(W * px, H * px);
   if (q.bloom < 1) bloom.setSize(W * px * q.bloom, H * px * q.bloom);
   camera.aspect = W / H; camera.updateProjectionMatrix();
-  engFit = null;
+  engFit = heroBand = null;
 };
 addEventListener('resize', () => { sized = false; });          // applied by the next frame that draws
 
@@ -516,9 +566,13 @@ const draw = () => { composer.readBuffer = composer.renderTarget2; composer.writ
 const compile = async () => {
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(composer.renderTarget2);
-  let done; try { done = renderer.compileAsync(scene, camera); } catch { /* compiled on first use instead */ }
+  let left = []; try { left = [...renderer.compile(scene, camera)]; } catch { /* compiled on first use instead */ }
   renderer.setRenderTarget(was);
-  try { await Promise.race([done, wait(4000)]); } catch { /* same */ }
+  // three's own compileAsync asks the same in a timer of its own, where a material that has just changed throws an error nobody can catch
+  for (const end = performance.now() + 4000; performance.now() < end; await wait(10)) {
+    left = left.filter(m => renderer.properties.get(m).currentProgram?.isReady() === false);
+    if (!left.length) return;
+  }
 };
 let cost = 1e9;                                                // GPU time of one frame, measured behind the boot screen
 async function warmUp() {
@@ -585,7 +639,7 @@ const camNames = ['A-01', 'B-02', 'C-03', 'D-04'];
 /* ---------------- frame ---------------- */
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
 let last = performance.now(), t = 0, vel = 0, prevZone = null, frameMs = 16, idleT = 0, idleMix = 0;
-let trackS = 0, trackSpeed = 0, lap = 1, lapT = 0, floorZ = 0, dustZ = 0, lastKick = 0, kickAt = -1e9;
+let trackS = 0, trackSpeed = 0, lap = 1, lapT = 0, arriveT = 0, floorZ = 0, dustZ = 0, lastKick = 0, kickAt = -1e9;
 const ST = window.FEISAR_STAGE || (window.FEISAR_STAGE = { zone: null, p: 0, boost: 0, drag: 0, kick: 0 });
 const TOP_SPEED = 1632;                                        // km/h, from the engineering model (js/anatomy/model.js)
 const pSm = {};
@@ -595,8 +649,9 @@ const pSm = {};
 const haze = (near, far) => { scene.fog.near = near; scene.fog.far = far; };
 
 function explode(e) {
-  for (const pt of parts) pt.node.position.copy(pt.base).addScaledVector(pt.off, e * SPREAD);
-  emitters.visible = e > .02; emitters.position.copy(emitterOff).multiplyScalar(e * SPREAD);
+  for (const pt of parts) pt.node.position.copy(pt.base).addScaledVector(pt.off, e);
+  emitters.visible = e > .02; emitters.position.copy(emitterOff).multiplyScalar(e);
+  OPEN.value = e;
 }
 
 function project(v) {
@@ -617,7 +672,8 @@ function frame(now) {
   const dt = clamp(ms / 1000, 0, .5);                          // real time; only a tab that comes back from the background is capped
   frameMs = lerp(frameMs, Math.min(ms, 1000), .2);
   const calm = clamp((90 - frameMs) / 50, 0, 1);               // full-screen flashes and blurs need frames: below ~11 fps there are none
-  t += dt; TIME.value = t;
+  const life = REDUCED ? 0 : 1;                                // reduced motion: only what the visitor moves is moving
+  t += dt * life; TIME.value = t;                              // every bob, turn and flicker below follows this clock
   vel = lerp(vel, ST.boost, ease(5, dt));
   mouse.sx = lerp(mouse.sx, mouse.x, ease(3.7, dt)); mouse.sy = lerp(mouse.sy, mouse.y, ease(3.7, dt));
   if (ST.kick !== lastKick) { lastKick = ST.kick; kickAt = now; }                            // scene jump
@@ -653,7 +709,7 @@ function frame(now) {
     camera.up.set(0, 1, 0);
     shipRoot.position.set(0, 0, 0); shipRoot.quaternion.identity();
     if (name !== 'eng') { explode(0); WIRE_ALL.value = 0; }
-    if (name === 'track') { trackS = 0; trackSpeed = .25; lap = 1; lapT = 0; }              // every visit starts on the line
+    if (name === 'track') { trackS = 0; trackSpeed = .25; lap = 1; lapT = arriveT = 0; }              // every visit starts on the line
     const far = name === 'track';
     scene.fog.color.set(far ? 0xe9eff7 : 0xeef2f8);
     skyU.top.value.set(far ? 0xcfe0f4 : 0xf7f9fc); skyU.bottom.value.set(far ? 0xb4c8e2 : 0xd9e3f0);
@@ -676,19 +732,25 @@ function frame(now) {
     haze(dist + 4, dist + 56);
     camera.position.set(Math.sin(az) * Math.cos(elv) * dist, Math.sin(elv) * dist + lookY, Math.cos(az) * Math.cos(elv) * dist);
     camera.lookAt(0, lookY, 0);
-    camera.setViewOffset(W, H, (side ? off * (1 + (narrow - 1) * .7) : 0) * W, side ? 0 : -H * .24 * (1 - smooth(.1, .2, P)), W, H);
+    // upright phones: the craft stands in the free band between the buttons and the bottom of the screen
+    if (!side && !heroBand) {
+      const pad = document.getElementById('launchpad'), top = heroContent.offsetTop + heroContent.offsetHeight, beside = pad.offsetLeft > W * .6, end = beside ? H - document.getElementById('dock').offsetHeight : pad.offsetTop;
+      heroBand = { x: beside ? .06 * W : 0, y: H / 2 - (top + end) / 2 };
+    }
+    const text = 1 - smooth(.1, .2, P);
+    camera.setViewOffset(W, H, side ? off * (1 + (narrow - 1) * .7) * W : heroBand.x * text, side ? 0 : heroBand.y * text, W, H);
     camera.updateProjectionMatrix();
     shipRoot.position.set(0, Math.sin(t * 1.7) * .09, launch * launch * 70);
     shipRoot.rotation.set(Math.sin(t * 1.3) * .015 - launch * .04, mouse.sx * .1 * (1 - smooth(.15, .25, P)), Math.sin(t * .9) * .03 - mouse.sx * .14 * (1 - launch));
     const run = smooth(.5, .97, P), thrust = .45 + smooth(.66, .86, P) * .8 + vel * .45;     // run: 0 on the stand, 1 at top speed
-    plumes.forEach(pl => { pl.material.opacity = (.16 + thrust * .18) * (.85 + Math.random() * .15); pl.scale.set(1, .5 + thrust * .9, 1); });
+    plumes.forEach(pl => { pl.material.opacity = (.16 + thrust * .18) * (.85 + Math.random() * .15 * life); pl.scale.set(1, .5 + thrust * .9, 1); });
     const speedAmt = REDUCED ? 0 : run;
     blur = launch * .04; aberr = .0005 + speedAmt * .0012;
     field.scale.setScalar(1 + Math.sin(t * 2) * .03); field2.rotation.z = t * .4;
     gate.rotation.z = t * .1;
     gate.children.forEach((s, i) => { if (s.geometry === starGeo) s.rotation.y = t * 1.2 + i; });
     floorZ = (floorZ + dt * speedAmt * 34) % 2; grid.position.z = -floorZ;                   // the floor stands still while the craft does
-    dustZ = (dustZ + dt * (.6 + speedAmt * 20)) % 35; dust.position.z = -dustZ;
+    dustZ = (dustZ + dt * life * (.6 + speedAmt * 20)) % 35; dust.position.z = -dustZ;
     updateLines(speedAmt, dt, false);
 
     heroContent.style.opacity = 1 - smooth(.04, .13, P);
@@ -701,8 +763,9 @@ function frame(now) {
       el._on = o >= .01; el.style.opacity = o;
       tmp2.copy(calloutAnch[i]).applyMatrix4(ship.matrixWorld);
       const [x, y] = project(tmp2);
-      el.classList.toggle('flip', x > W * .55);
-      el.style.transform = `translate(${x}px, ${y}px)`;
+      const flip = x > W * .55;
+      el.classList.toggle('flip', flip);
+      el.style.transform = `translate(${x}px, ${y}px)${flip ? ' translateX(-100%)' : ''}`;
     });
     stories.forEach((el, i) => { const o = win(P, storyWin[i][0], storyWin[i][1], .035); if (o < .01 && !el._on) return; el._on = o >= .01; el.style.opacity = o; el.style.transform = `translateY(${(1 - o) * 30}px)`; });
     put(roVel, thousands(Math.round(TOP_SPEED * run)));
@@ -734,15 +797,16 @@ function frame(now) {
     const push = smooth(.55, 1.45, trackSpeed);
     camera.fov = (side ? 48 : 64) + push * 14;
     camera.clearViewOffset(); camera.updateProjectionMatrix();
-    plumes.forEach(pl => { pl.material.opacity = (.34 + push * .3) * (.85 + Math.random() * .15); pl.scale.set(1, 1.2 + push * .9 + Math.random() * .2, 1); });
+    plumes.forEach(pl => { pl.material.opacity = (.34 + push * .3) * (.85 + Math.random() * .15 * life); pl.scale.set(1, 1.2 + push * .9 + Math.random() * .2 * life, 1); });
     blur = .006 + push * .03; aberr = .0003 + push * .0006;
     updateLines(REDUCED ? 0 : .35 + push * .65, dt, true);
-    // the three words cross the screen once per lap, then leave the view to the craft
+    // on arrival the three words pass above the horizon, one after the other; then the view belongs to the craft
+    arriveT += dt;
     tWords.forEach((el, i) => {
-      const k = clamp(lapT / 4 - .15 - i * .9, 0, 1), o = REDUCED ? 0 : Math.sin(k * Math.PI) ** .7 * .6;
+      const k = clamp((arriveT - .7 - i * 1.5) / 1.4, 0, 1), o = REDUCED ? 0 : smooth(0, .22, k) * (1 - smooth(.72, 1, k)) * .75;
       if (!o && !el._on) return;
       el._on = o > 0; el.style.opacity = o;
-      el.style.transform = `translate(-50%, -50%) scale(${.4 + k * k * 3.2})`;
+      el.style.transform = `translate(-50%, -50%) scale(${.96 + k * .2})`;
     });
     const kmh = Math.min(TOP_SPEED, TOP_SPEED * (trackSpeed / 1.45) ** .4);
     put(tkTime, `${String(Math.floor(lapT / 60)).padStart(2, '0')}:${(lapT % 60).toFixed(2).padStart(5, '0')}`);
@@ -768,8 +832,8 @@ function frame(now) {
 /* ---------------- engineering ----------------
    The craft, taken apart, is fitted into the space that the text and the two columns of labels leave free.
    Every part has a fixed side and a fixed place in its column (FEISAR.BODY, js/data.js), so nothing swaps while it turns. */
-const ENG = { az: -1.16, el: .5, target: new THREE.Vector3(0, .5, -.4) };
-let engFit = null;
+const ENG = { az: -.66, el: .5, target: new THREE.Vector3(0, .5, -.4) };
+let engFit = null, heroBand = null;
 function fitEngineering() {
   const phone = W < 1280 || H < 560;                          // no room for columns: one card (main.js) and numbered marks on the parts
   engScene.classList.toggle('is-compact', phone);
@@ -787,7 +851,7 @@ function fitEngineering() {
   for (let n = 0; n < 7; n++) {                                // perspective: a few rounds settle it
     a = [1e9, 1e9]; b = [-1e9, -1e9];
     for (const pt of parts) for (let c = 0; c < 8; c++) {
-      tmp.set(c & 1 ? pt.box.max.x : pt.box.min.x, c & 2 ? pt.box.max.y : pt.box.min.y, c & 4 ? pt.box.max.z : pt.box.min.z).addScaledVector(pt.off, SPREAD).sub(ENG.target); tmp.y += .3;
+      tmp.set(c & 1 ? pt.box.max.x : pt.box.min.x, c & 2 ? pt.box.max.y : pt.box.min.y, c & 4 ? pt.box.max.z : pt.box.min.z).add(pt.off).sub(ENG.target); tmp.y += .3;
       const k = f / (dist - tmp.dot(dir)), q = [tmp.dot(rx) * k, -tmp.dot(ry) * k];
       for (const i of [0, 1]) { a[i] = Math.min(a[i], q[i]); b[i] = Math.max(b[i], q[i]); }
     }
@@ -801,7 +865,7 @@ function drawEngineering(P, dt) {
   const F = engFit, e = smooth(.1, .38, P);
   haze(F.dist + 8, F.dist + 60);
   explode(e);
-  WIRE_ALL.value = e * .55;
+  WIRE_ALL.value = e * .28;
   const az = F.az + (.6 - P) * 1.1 + mouse.sx * .3 + ST.drag, el = F.el + mouse.sy * .1;
   camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(F.dist).add(ENG.target);
   camera.lookAt(ENG.target);
@@ -817,20 +881,19 @@ function drawEngineering(P, dt) {
 
   const show = smooth(.3, .42, P), turned = 1 - smooth(.7, 1.15, Math.abs(ST.drag));       // seen from behind, the lines would cross the craft
   for (const it of engItems) {
-    tmp2.copy(it.at).addScaledVector(it.part.off, e * SPREAD).applyMatrix4(ship.matrixWorld);
+    tmp2.copy(it.at).addScaledVector(it.part.off, e).applyMatrix4(ship.matrixWorld);
     [it.x, it.y] = project(tmp2);
   }
   if (F.phone) { drawMarks(show); return; }
   for (const s of ['l', 'r']) {
     const col = engItems.filter(it => it.side === s), gap = Math.min(64, (F.bottom - F.top[s]) / Math.max(1, col.length - 1));
-    col.forEach((it, k) => { it.ly = Math.max(it.y + it.rise, k ? col[k - 1].ly + gap : F.top[s]); });
+    col.forEach((it, k) => { it.ly = Math.max(it.y, k ? col[k - 1].ly + gap : F.top[s]); });
     for (let k = col.length - 1, y = F.bottom; k >= 0; k--) { col[k].ly = Math.min(col[k].ly, y); y = col[k].ly - gap; }
     const lx = F.x[s], ex = lx + (s === 'l' ? 34 : -34), o = show * turned;
     for (const it of col) {
       it.lab.style.opacity = smooth(.55, 1, o);
       it.lab.style.transform = `translate(${lx}px, ${it.ly.toFixed(1)}px)`;
-      // the line bends next to the label, or (near) next to the part, to run above its neighbours
-      const bx = it.near ? it.x + Math.sign(lx - it.x) * Math.abs(it.ly - it.y) * .6 : ex, len = Math.hypot(bx - it.x, it.ly - it.y) + Math.abs(lx - bx);
+      const bx = ex, len = Math.hypot(bx - it.x, it.ly - it.y) + Math.abs(lx - bx);
       it.g.setAttribute('opacity', Math.min(1, show * 1.4).toFixed(3));
       it.path.setAttribute('d', `M${it.x.toFixed(1)},${it.y.toFixed(1)} L${bx.toFixed(1)},${it.ly.toFixed(1)} L${lx},${it.ly.toFixed(1)}`);
       it.path.setAttribute('stroke-dasharray', len.toFixed(0)); it.path.setAttribute('stroke-dashoffset', ((1 - o) * len).toFixed(0));
@@ -839,18 +902,25 @@ function drawEngineering(P, dt) {
     }
   }
 }
-// phones: a number on each part; numbers that would touch are pushed apart, the chosen one stays exactly on its part
+// phones: a number on each part; numbers that would touch are pushed apart and keep a thin line to their part
 function drawMarks(show) {
-  const gap = 27, pos = engItems.map(it => [it.x, it.y]);
-  for (let n = 0; n < 6; n++) for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++) {
-    let dx = pos[j][0] - pos[i][0], dy = pos[j][1] - pos[i][1]; const d = Math.hypot(dx, dy) || .01;
-    if (d >= gap) continue;
-    const k = (gap - d) / d / 2, fi = i === ST.part ? 0 : j === ST.part ? 2 : 1, fj = 2 - fi; dx *= k; dy *= k;
-    pos[i][0] -= dx * fi; pos[i][1] -= dy * fi; pos[j][0] += dx * fj; pos[j][1] += dy * fj;
+  const gap = 31, R = engFit.region, pos = engItems.map(it => [it.x, it.y]);
+  for (let n = 0; n < 10; n++) {
+    for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++) {
+      let dx = pos[j][0] - pos[i][0], dy = pos[j][1] - pos[i][1]; const d = Math.hypot(dx, dy) || .01;
+      if (d >= gap) continue;
+      const k = (gap - d) / d / 2; dx *= k; dy *= k;
+      pos[i][0] -= dx; pos[i][1] -= dy; pos[j][0] += dx; pos[j][1] += dy;
+    }
+    for (const q of pos) { q[0] = clamp(q[0], 18, W - 18); q[1] = clamp(q[1], R.y - 4, R.y + R.h + 4); }
   }
   engItems.forEach((it, i) => {
+    const [x, y] = pos[i], away = Math.hypot(x - it.x, y - it.y) > 9;
     it.lab.style.opacity = show;
-    it.lab.style.transform = `translate(${clamp(pos[i][0], 16, W - 16).toFixed(1)}px, ${pos[i][1].toFixed(1)}px)`;
+    it.lab.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    it.g.setAttribute('opacity', away ? show.toFixed(3) : 0);
+    it.path.setAttribute('d', `M${it.x.toFixed(1)},${it.y.toFixed(1)} L${x.toFixed(1)},${y.toFixed(1)}`); it.path.setAttribute('stroke-dasharray', 'none');
+    it.halo.setAttribute('r', 0); it.dot.setAttribute('r', 2.5); it.dot.setAttribute('cx', it.x.toFixed(1)); it.dot.setAttribute('cy', it.y.toFixed(1));
   });
 }
 

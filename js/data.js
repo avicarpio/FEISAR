@@ -5,10 +5,11 @@
 window.FEISAR = (() => {
   const IMG = 'assets/ships/';
 
+  // small: width in pixels of a picture that is too small to be enlarged; it is shown as a print from the archive
   const SHIPS = [
     {
       id: 'speed', code: 'AGRC-S', name: 'FEISAR Speed', league: 'AGRC', year: 2048, game: 'Wipeout 2048', cls: 'Speed class',
-      img: IMG + 'speed.webp', action: IMG + 'agrc-action.webp',
+      img: IMG + 'speed.webp',
       desc: 'Sublime handling for anyone starting out in anti-gravity racing. A consummate all-rounder that catches the competition through the corners.',
       stats: [['Speed', 8, 10], ['Handling', 7, 10], ['Shield', 4, 10], ['Firepower', 6, 10]],
       tech: [['Class', 'Speed'], ['Championship', 'Anti-Gravity Racing Championship'], ['Status', 'Entry-level federal issue']],
@@ -40,7 +41,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'ls5600', code: 'LS-5600', name: 'LS-5600 Mk.IV', league: 'F3600', year: 2052, game: 'Wipeout', cls: 'F3600 League',
-      img: IMG + 'ls5600.webp', small: true,
+      img: IMG + 'ls5600.webp', small: 320,
       desc: 'Twin side-mounted mid-size engines with enhanced quad fins. The slowest craft of its season — and the most powerful engine on the grid.',
       stats: [['Speed', 3, 10], ['Thrust', 8, 10], ['Handling', 10, 10], ['Shield', 3, 10]],
       tech: [['Engine', 'Syrus 2800 Mk.II'], ['Configuration', '2 × 1,400 bhp · super reheat'], ['Stabilisers', 'Pro-Am SR320'], ['Braking', 'Airflow 220 SRBS'], ['Weapons', 'FEISAR 4 Armacall Computer']],
@@ -48,7 +49,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'f5000', code: 'F5000', name: 'FEISAR F5000', league: 'F5000', year: 2097, game: 'Wipeout 2097 · Wipeout 64', cls: 'F5000 League',
-      img: IMG + 'f5000.webp', small: true,
+      img: IMG + 'f5000.webp', small: 230,
       desc: 'Excellent turning ability and easy to control. Most circuits can be flown without touching the airbrakes.',
       stats: [['Speed', 3, 10], ['Thrust', 6, 10], ['Handling', 7, 10], ['Shield', 6, 10]],
       tech: [['Aerodynamics', '7 / 10'], ['Hull', 'Single-hull design'], ['Rating', 'Beginner']],
@@ -56,7 +57,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'f7200', code: 'F7200', name: 'FEISAR F7200', league: 'F7200', year: 2116, game: 'Wipeout 3', cls: 'F7200 League',
-      img: IMG + 'f7200.webp', small: true,
+      img: IMG + 'f7200.webp', small: 260,
       desc: 'The strongest thrust of all and shields equal to the toughest on the grid. Off the mark so quickly a wall barely slows it.',
       stats: [['Speed', 1, 5], ['Thrust', 5, 5], ['Handling', 4, 5], ['Shield', 4, 5]],
       tech: [['Thrust', 'Class leading'], ['Shield', 'Joint strongest, F7200'], ['Rating', 'Beginner']],
@@ -64,7 +65,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'ls59', code: 'LS-59', name: 'LS-59', league: 'F9000', year: 2160, game: 'Wipeout Fusion', cls: 'F9000 League',
-      img: IMG + 'ls59.webp', small: true, champion: true,
+      img: IMG + 'ls59.webp', small: 260, champion: true,
       desc: 'Excellent lateral stability engineering. The craft that carried Daniel Johnson and FEISAR to the 2164 AG Racing League title.',
       stats: [['Speed', 5, 6], ['Thrust', 3, 6], ['Handling', 5, 6], ['Shield', 5, 6]],
       tech: [['Engine', '1800 RamJet Special™'], ['Stabilisers', 'Levitron Technology Corp. V100'], ['Braking', 'Air-Flow Research 44'], ['Weapons', 'Armacall VII'], ['Shield', 'Garrett VR-7'], ['Top speed', '1,062 → 1,572 km/h'], ['Mass', '1,187 kg']],
@@ -72,7 +73,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'fx300', code: 'FX300', name: 'FEISAR FX300', league: 'FX300', year: 2197, game: 'Wipeout Pure', cls: 'FX300 League',
-      img: IMG + 'fx300.webp', small: true,
+      img: IMG + 'fx300.webp', small: 260,
       desc: 'You know where you are with a FEISAR. A benchmark combination of agility and reliability, tested in late 2196.',
       stats: [['Speed', 2, 5], ['Thrust', 4, 5], ['Handling', 5, 5], ['Shield', 3, 5]],
       tech: [['Development', '2194 — 2196'], ['Chassis', 'Agile · high thrust'], ['Best for', 'Technical circuits']],
@@ -80,7 +81,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'fx350', code: 'FX350/400', name: 'FEISAR FX350', league: 'FX350 · FX400', year: 2207, game: 'Wipeout Pulse · Wipeout HD', cls: 'FX350 / FX400',
-      img: IMG + 'fx350.webp', action: IMG + 'fx400.webp',
+      img: IMG + 'fx350-craft.webp',
       desc: 'The best-handling race chassis of the FX350 and FX400 series. Four field emitters hold its 1,262 kg at 1.2 metres above the track, and it turns in before you have finished asking.',
       stats: [['Speed', 7, 10], ['Thrust', 8, 10], ['Handling', 10, 10], ['Shield', 8, 10]],
       tech: [['Design', 'Torino, Italy'], ['Engineering', 'Västerås, Sweden'], ['Composites', 'Barcelona, Catalan Republic'], ['Thrust', 'Syrus chambers · 78 kN'], ['Top speed', '1,632 km/h'], ['Mass', '1,262 kg'], ['Galactic engineer', 'Nyla Ostrander-Vey']],
@@ -88,7 +89,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'fury', code: 'FX350 FURY', name: 'FX350 Fury', league: 'FX350 Fury', year: 2207, game: 'Wipeout HD Fury', cls: 'Fury upgrade',
-      img: IMG + 'fury.webp', wide: true,
+      img: IMG + 'fury.webp',
       desc: 'A much-needed speed boost and a thrust upgrade, with the same lightning reflexes. A considerable threat on any circuit.',
       stats: [['Speed', 8, 10], ['Thrust', 8.5, 10], ['Handling', 10, 10], ['Shield', 8, 10]],
       tech: [['Upgrade', 'Fury package'], ['Speed', '+1 over FX350'], ['Thrust', '+0.5 over FX350']],
@@ -107,32 +108,32 @@ window.FEISAR = (() => {
     { code: 'FR', city: 'Frankfurt', lon: 8.68, lat: 50.11, role: 'Telemetry & race operations' },
     { code: 'WI', city: 'Vienna', lon: 16.37, lat: 48.21, role: 'Stabiliser engineering' },
     { code: 'TO', city: 'Torino', lon: 7.69, lat: 45.07, role: 'Design studio · form, canopy and livery' },
-    { code: 'WA', city: 'Warsaw', lon: 21.01, lat: 52.23, role: 'Weapons control systems' },
+    { code: 'WA', city: 'Warsaw', lon: 21.01, lat: 52.23, role: 'Armacall flight and weapons computers' },
     { code: 'AT', city: 'Athens', lon: 23.73, lat: 37.98, role: 'Shield research' },
   ];
 
+  // helmet: colours of the shell, its stripe and its lower edge, from the livery of the craft
   const PILOTS = [
-    { name: 'Ami Nakajima', league: 'AGRC', years: '2048 — 2050', note: 'AGRC lead pilot' },
-    { name: 'Sofia de la Rente', league: 'F3600', years: '2052', note: 'LS-5600 Mk.IV' },
-    { name: 'Paul Jackson', league: 'F3600', years: '2052', note: 'LS-5600 Mk.IV' },
-    { name: 'Carlos Beneto', league: 'F9000', years: '2160 — 2164', note: '"I am the real lead pilot"' },
-    { name: 'Daniel Johnson', league: 'F9000', years: '2160 — 2164', note: '2164 Pilots\' Champion', gold: true },
-    { name: 'Riley Webb', league: 'FX400', years: '2207', note: 'Races the FX350 and the FX400' },
+    { name: 'Ami Nakajima', league: 'AGRC', years: '2048 — 2050', note: 'AGRC lead pilot', ship: 'agility', result: 'Flew the Speed, the Agility and the Fighter', helmet: ['#f2d21b', '#1c7fa6', '#20242c'] },
+    { name: 'Sofia de la Rente', league: 'F3600', years: '2052', note: 'LS-5600 Mk.IV', ship: 'ls5600', result: 'Opened the F3600 years', helmet: ['#1f1a8c', '#e8d81f', '#d0137c'] },
+    { name: 'Paul Jackson', league: 'F3600', years: '2052', note: 'LS-5600 Mk.IV', ship: 'ls5600', result: 'Opened the F3600 years', helmet: ['#e8d81f', '#d0137c', '#1f1a8c'] },
+    { name: 'Carlos Beneto', league: 'F9000', years: '2160 — 2164', note: '"I am the real lead pilot"', ship: 'ls59', result: 'In the team that won the 2164 title', helmet: ['#23439a', '#e3c51d', '#14224d'] },
+    { name: 'Daniel Johnson', league: 'F9000', years: '2160 — 2164', note: '2164 Pilots\' Champion', gold: true, ship: 'ls59', result: '1st · AG Racing League 2164', helmet: ['#ffcc00', '#ffffff', '#0a1530'] },
+    { name: 'Riley Webb', league: 'FX400', years: '2207', note: 'Races the FX350 and the FX400', ship: 'fx350', result: 'Flies the craft you can launch here', helmet: ['#2f9fe0', '#ffffff', '#f2b51d'] },
   ];
 
   // engineering scene: the nine body sections in reading order. side: column of the label; at: where on the part its
-  // line ends (from the centre of the part, in model units); rise: how far above that point the label hangs (px);
-  // near: the line bends at the part, not at the label
+  // line ends (from the centre of the part, in model units)
   const BODY = [
-    { part: 'side_R', side: 'r', at: [0, .5, -1.7], rise: -110, near: true },
-    { part: 'canopy_glass', side: 'r', at: [0, .1, .3] },
-    { part: 'canopy_frame', side: 'r', at: [-.3, .1, .6] },
-    { part: 'cockpit', side: 'r', at: [-.3, 0, .3] },
-    { part: 'nose', side: 'r', at: [-.3, .1, .2] },
-    { part: 'rear', side: 'l' },
-    { part: 'hull', side: 'l', at: [-.7, -.2, -2.7] },
+    { part: 'canopy_glass', side: 'r', at: [.2, .1, .2] },
+    { part: 'canopy_frame', side: 'r', at: [.2, .1, .3] },
+    { part: 'cockpit', side: 'r', at: [0, .05, .1] },
+    { part: 'side_R', side: 'r', at: [0, .1, 2.1] },
+    { part: 'nose', side: 'r', at: [.1, .1, 1] },
+    { part: 'rear', side: 'l', at: [-.9, .1, 0] },
+    { part: 'hull', side: 'l', at: [-.6, 0, -1.6] },
     { part: 'side_L', side: 'l', at: [-.4, .1, -1.2] },
-    { part: 'glow', side: 'l', at: [0, -.6, -.1] },
+    { part: 'glow', side: 'l', at: [0, -.4, 1.27] },
   ];
 
   return { SHIPS, HQS, PILOTS, BODY };

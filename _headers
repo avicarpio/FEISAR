@@ -20,3 +20,7 @@
 
 /assets/brand/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# pictures that lie directly in assets/
+/assets/*.webp
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

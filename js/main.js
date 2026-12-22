@@ -57,7 +57,7 @@
   (() => {
     const boot = $('#boot'), log = $('#bootLog'), bar = $('#bootBar'), pct = $('#bootPct');
     const lines = [
-      '> FEISAR AG-SYS // FEDERAL BUILD 2207',
+      '> FEISAR // FEDERAL BUILD 2207',
       '> OPERATIONAL HQ ............ VÄSTERÅS',
       '> TRU-FLY™ STABILITY CORE ... ONLINE',
       '> SYRUS THRUST CHAMBERS ..... 98.2%',
@@ -85,7 +85,8 @@
     addEventListener('feisar:model-ready', () => { modelReady = true; modelP = 1; });
     // never trap the visitor: if the 3D cannot start, or nothing has been heard from it for a while, the site opens
     // with still pictures (body.still); a craft that arrives later takes their place
-    const without3D = () => { if (modelReady) return; document.body.classList.add('no-webgl'); dispatchEvent(new Event('feisar:model-ready')); };
+    const without3D = () => { if (modelReady || window.FEISAR_DEBUG) return;      // once world.js has started, a single error is not the end of the 3D
+      document.body.classList.add('no-webgl'); dispatchEvent(new Event('feisar:model-ready')); };
     addEventListener('error', e => {
       if (e.target.tagName === 'SCRIPT' ? /js\/world\.js/.test(e.target.src) : /js\/world\.js|\/three\//.test(e.filename || '')) without3D();
     }, true);
@@ -157,6 +158,8 @@
   /* ---------------------------------------------------------
      FLEET CARDS
      --------------------------------------------------------- */
+  // a picture that is too small to be enlarged is shown at about its own size, as a print from the archive
+  const picture = (s, attr = '') => { const img = `<img src="${s.img}" alt="${s.name}" draggable="false" ${attr}>`; return s.small ? `<figure class="archive" style="--w:${s.small}px">${img}<figcaption class="mono">Archive · ${s.year}</figcaption></figure>` : img; };
   const statsHTML = (st, zero) => st.map(([k, v, max]) =>
     `<div class="stat${v > max ? ' over' : ''}"><span>${k}</span><div class="stat__bar"><i style="--v:${zero ? 0 : Math.min(v / max, 1)}"></i></div><b>${zero ? '—' : `${v}/${max}`}</b></div>`).join('');
 
@@ -173,7 +176,7 @@
           <div class="ship-card__art">
             ${s.champion ? '<span class="badge mono">★ 2164 champion</span>' : ''}
             ${s.price === null ? '<span class="badge mono">Prototype</span>' : ''}
-            <img src="${s.img}" alt="${s.name}" decoding="async" draggable="false" class="${s.small ? 'small' : ''}">
+            ${picture(s, 'decoding="async" fetchpriority="low"')}
           </div>
           <div class="ship-card__code">${s.code} · ${s.cls}</div>
           <h3 class="ship-card__name">${s.name}</h3>
@@ -189,7 +192,7 @@
         <div class="ship-card__inner">
           <span class="mono">FEISAR federal fleet</span>
           <h3>Every craft.<br>Every league.<br>One continent behind you.</h3>
-          <a href="#acquire" class="btn btn--yellow magnetic"><span>Join us</span><i class="chev">›</i></a>
+          <a href="#acquire" class="btn btn--yellow magnetic"><span>Order yours</span><i class="chev">›</i></a>
         </div>
       </article>`;
     $('#fleetTotal').textContent = String(SHIPS.length).padStart(2, '0');
@@ -230,11 +233,8 @@
       const s = SHIPS[i];
       $$('.spec__tab', tabs).forEach(b => { const on = +b.dataset.s === i; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
       showTab();
-      $$('img', imgBox).forEach(old => { old.classList.remove('enter'); old.classList.add('leave'); setTimeout(() => old.remove(), 600); });
-      const img = new Image();
-      img.src = s.img; img.alt = s.name; img.draggable = false;
-      img.className = 'enter' + (s.small ? ' small' : '');
-      imgBox.appendChild(img);
+      [...imgBox.children].forEach(old => { old.classList.remove('enter'); old.classList.add('leave'); setTimeout(() => old.remove(), 600); });
+      const shot = document.createElement('div'); shot.className = 'shot enter'; shot.innerHTML = picture(s); imgBox.append(shot);
       scrambleTo($('#specName'), s.name.toUpperCase());
       scrambleTo($('#specCode'), s.code);
       $('#specLeague').textContent = s.cls;
@@ -269,26 +269,35 @@
     }
     return { set, step: d => set((cur + d + SHIPS.length) % SHIPS.length) };
   })();
-  document.addEventListener('click', e => {
-    const b = e.target.closest('[data-cfg]');
-    if (!b) return;
-    spec.set(+b.dataset.cfg);
-    window.FEISAR_GO && window.FEISAR_GO('spec');
-  });
 
   /* ---------------------------------------------------------
      PILOTS
      --------------------------------------------------------- */
-  $('#pilotsGrid').innerHTML = PILOTS.map((p, i) => `
+  const CODE39 = { 0: 'nnnwwnwnn', 1: 'wnnwnnnnw', 2: 'nnwwnnnnw', 3: 'wnwwnnnnn', 4: 'nnnwwnnnw', 5: 'wnnwwnnnn', 6: 'nnwwwnnnn', 7: 'nnnwnnwnw', 8: 'wnnwnnwnn', 9: 'nnwwnnwnn', '*': 'nwnnwnwnn' };
+  const barcode = no => {                                       // a real Code 39 of the pilot's own number
+    let x = 0, bars = '';
+    for (const c of `*${no}*`) { [...CODE39[c]].forEach((w, k) => { const n = w === 'w' ? 3 : 1; if (k % 2 === 0) bars += `M${x} 0h${n}v10h-${n}z`; x += n; }); x++; }
+    return `<svg class="pilot__bar" viewBox="0 0 ${x - 1} 10" preserveAspectRatio="none" aria-hidden="true"><path d="${bars}"/></svg>`;
+  };
+  const helmet = ([shell, stripe, edge]) => `<svg class="pilot__helmet" viewBox="0 0 64 60" aria-hidden="true">
+    <path fill="${shell}" d="M5 34C5 15 17 4 34 4s26 12 26 27c0 7-2 11-8 12H40l-5 11H18C9 54 5 45 5 34Z"/>
+    <path fill="${stripe}" d="M9 21C13 10 22 4 34 4c4 0 8 .7 11 2-14 1-25 7-31 20-3 7-3 15-1 24-5-4-8-10-8-16 0-5 1-9 4-13Z"/>
+    <path fill="${edge}" d="M13 47h25l-3 7H18c-2 0-4-3-5-7Z"/>
+    <path fill="#111a2e" d="M37 18h19c3 4 4 9 4 13 0 5-2 8-6 8H38c-6 0-9-4-9-10s3-11 8-11Z"/>
+    <path fill="#fff" opacity=".32" d="M39 21h10l-6 14h-5c-4 0-6-3-6-7s3-7 7-7Z"/></svg>`;
+  $('#pilotsGrid').innerHTML = PILOTS.map((p, i) => {
+    const no = String(i + 1).padStart(3, '0'), craft = SHIPS.find(s => s.id === p.ship);
+    return `
     <article class="pilot reveal${p.gold ? ' gold' : ''}" style="--d:${i % 3}">
-      <div class="pilot__top">
-        <div class="pilot__avatar">${initials(p.name)}</div>
+      <div class="pilot__top">${helmet(p.helmet)}
         <div class="pilot__league mono">${p.league}<span>${p.years}</span></div>
       </div>
+      <img class="pilot__craft" src="${craft.img}" alt="${craft.name}" decoding="async" fetchpriority="low" draggable="false"${craft.small ? ` style="max-width:${craft.small * .6}px"` : ''}>
       <h4>${p.name}</h4>
       <p>${p.note}</p>
-      <div class="pilot__code"><div class="pilot__bar"></div><span class="mono">FSR-PIL-${String(i + 1).padStart(3, '0')}</span></div>
-    </article>`).join('');
+      <div class="pilot__result">${p.result}</div>
+      <div class="pilot__code">${barcode(no)}<span class="mono">FSR-PIL-${no}</span></div>
+    </article>`; }).join('');
 
   /* ---------------------------------------------------------
      CHART
@@ -378,7 +387,18 @@
   const stock = (() => {
     const cv = $('#stockCanvas'), ctx = cv.getContext('2d'), tabs = $('.stock__tabs');
     const priceEl = $('#stockPrice'), deltaEl = $('#stockDelta');
-    const LAST = 2418.6, PAD = { t: 20, b: 20, r: 18 };          // room on the right for the end dot and its halo
+    const LAST = 2418.6, PAD = { t: 26, b: 26, r: 62 };          // room on the right for the end dot and the prices, below for the dates
+    const NOW = new Date(); NOW.setFullYear(2207);
+    const DAY = 864e5, ago = d => new Date(NOW - d * DAY), date = (t, o) => t.toLocaleDateString('en-GB', o), clock = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
+    const OPEN = 540, HOURS = 510, Y0 = 2036, YEARS = 2207 + (NOW - new Date(2207, 0, 1)) / DAY / 365 - Y0;       // trading from 09:00 to 17:30; the share is as old as the agency
+    // the time line of each range: where its labels stand (0 to 1), and the name of any moment on it
+    const AXIS = {
+      '1D': { name: 'one day', ticks: [540, 660, 780, 900, 1020].map(m => [(m - OPEN) / HOURS, clock(m)]), at: k => clock(OPEN + k * HOURS) },
+      '1M': { name: 'one month', ticks: [28, 21, 14, 7, 0].map(d => [1 - d / 30, date(ago(d), { day: 'numeric', month: 'short' })]), at: k => date(ago(30 * (1 - k)), { day: 'numeric', month: 'short', year: 'numeric' }) },
+      '1Y': { name: 'one year', ticks: [10, 8, 6, 4, 2, 0].map(m => { const t = new Date(2207, NOW.getMonth() - m, 1); return [1 - (NOW - t) / DAY / 365, date(t, { month: 'short' })]; }), at: k => date(ago(365 * (1 - k)), { day: 'numeric', month: 'short', year: 'numeric' }) },
+      MAX: { name: 'since 2036', ticks: [2040, 2080, 2120, 2160, 2200].map(y => [(y - Y0) / YEARS, String(y)]), at: k => String(Math.floor(Y0 + k * YEARS)) },
+    };
+    const change = v => { const d = (v - open) / open * 100; return Math.abs(d) >= 1000 ? `×${fmt(v / open, 1)}` : `${Math.abs(d).toFixed(2)}%`; };      // since 2036 it has grown 25 times over: a percentage says nothing
     const RANGES = { '1D': { n: 120, open: 2375.37, vol: 7 }, '1M': { n: 120, open: 2201.4, vol: 30 }, '1Y': { n: 120, open: 1874.2, vol: 74 }, MAX: { n: 160, open: 96, vol: 90, bend: 2.4 } };
     let W = 0, H = 0, data = [], open = 0, live = LAST, liveAt = 0, ticks = 0, range = '1D', from = 0, mouse = null;
     // a random walk, tilted as a whole so that it starts at the opening price and ends at today's
@@ -386,8 +406,9 @@
       let v = 0; const w = Array.from({ length: n }, (_, i) => i ? v += (Math.random() - .5) * vol : 0);
       return w.map((x, i) => { const k = i / (n - 1); return o + (LAST - o) * Math.pow(k, bend) + (x - w[n - 1] * k) * (bend > 1 ? .15 + k * .85 : 1); });
     };
+    cv.setAttribute('role', 'img');
     const series = Object.fromEntries(Object.entries(RANGES).map(([k, r]) => [k, walk(r)]));      // the past does not change when a tab is pressed again
-    const setRange = k => { range = k; data = series[k]; data[data.length - 1] = live; open = data[0]; from = performance.now(); };
+    const setRange = k => { range = k; data = series[k]; data[data.length - 1] = live; open = data[0]; from = performance.now(); cv.setAttribute('aria-label', `Share price, ${AXIS[k].name}: from ${fmt(open, 2)} to ${fmt(live, 2)} euro, ${live >= open ? 'up' : 'down'} ${change(live).replace('×', 'times ')}`); };
     const press = b => $$('button', tabs).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
     setRange('1D'); press($('button', tabs));
     tabs.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { press(b); setRange(b.textContent.trim()); } });
@@ -408,12 +429,27 @@
       const mn = Math.min(...data), mx = Math.max(...data), n = Math.max(2, Math.ceil(data.length * grown));
       const X = i => i / (data.length - 1) * (W - PAD.r), Y = v => PAD.t + (1 - (v - mn) / (mx - mn || 1)) * (H - PAD.t - PAD.b);
       ctx.clearRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(10,21,48,.07)'; ctx.lineWidth = 1;
-      for (let i = 0; i <= 4; i++) { const y = PAD.t + i * (H - PAD.t - PAD.b) / 4; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-      const col = '#0047bb', grad = ctx.createLinearGradient(0, 0, 0, H);
+      ctx.lineWidth = 1; ctx.font = `500 ${W > 1000 ? 12 : 11}px "JetBrains Mono", ui-monospace, monospace`; ctx.fillStyle = '#5a657d'; ctx.textBaseline = 'middle';
+      // prices: round steps, four or five of them
+      const raw = (mx - mn) / 4, ten = 10 ** Math.floor(Math.log10(raw)), stepV = [1, 2, 2.5, 5, 10].map(k => k * ten).find(v => v >= raw * .9);
+      ctx.textAlign = 'left';
+      for (let v = Math.ceil(mn / stepV) * stepV; v <= mx; v += stepV) {
+        const y = Math.round(Y(v)) + .5;
+        ctx.strokeStyle = 'rgba(10,21,48,.09)'; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W - PAD.r, y); ctx.stroke();
+        ctx.fillText(fmt(v, stepV < 1 ? 1 : 0), W - PAD.r + 20, y);
+      }
+      // dates
+      const ax = AXIS[range]; ctx.textAlign = 'center';
+      ax.ticks.forEach(([k, txt], i) => {
+        if (k < 0 || (W < 340 && i % 2)) return;
+        const x = Math.round(k * (W - PAD.r)) + .5;
+        ctx.strokeStyle = 'rgba(10,21,48,.2)'; ctx.beginPath(); ctx.moveTo(x, H - PAD.b + 4); ctx.lineTo(x, H - PAD.b + 9); ctx.stroke();
+        ctx.fillText(txt, Math.max(x, ctx.measureText(txt).width / 2), H - 7);
+      });
+      const col = '#0047bb', base = H - PAD.b + 4, grad = ctx.createLinearGradient(0, 0, 0, base);
       grad.addColorStop(0, 'rgba(0,71,187,.18)'); grad.addColorStop(1, 'rgba(0,71,187,0)');
       const line = () => { for (let i = 0; i < n; i++) ctx.lineTo(X(i), Y(data[i])); };
-      ctx.beginPath(); ctx.moveTo(0, H); line(); ctx.lineTo(X(n - 1), H); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, base); line(); ctx.lineTo(X(n - 1), base); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
       ctx.beginPath(); line(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
       const lx = X(n - 1), ly = Y(data[n - 1]);
       ctx.fillStyle = '#ffcc00'; ctx.beginPath(); ctx.arc(lx, ly, 5, 0, 7); ctx.fill(); ctx.stroke();
@@ -424,15 +460,17 @@
         const i = clamp(Math.round(mouse / (W - PAD.r) * (data.length - 1)), 0, data.length - 1);
         shown = data[i];
         ctx.strokeStyle = 'rgba(10,21,48,.35)'; ctx.setLineDash([4, 4]);
-        ctx.beginPath(); ctx.moveTo(X(i), 0); ctx.lineTo(X(i), H); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(X(i), 20); ctx.lineTo(X(i), base); ctx.stroke(); ctx.setLineDash([]);
         ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(i), Y(data[i]), 5, 0, 7); ctx.fill();
+        // the moment under the pointer
+        const when = ax.at(i / (data.length - 1)), w = ctx.measureText(when).width + 16, x = clamp(X(i) - w / 2, 0, W - w);
+        ctx.fillStyle = '#0a1530'; ctx.fillRect(x, 0, w, 20); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(when, x + w / 2, 10.5);
       }
       const price = fmt(shown, 2);
       if (priceEl.textContent === price) return;
       priceEl.textContent = price;
-      const d = (shown - open) / open * 100;
-      deltaEl.textContent = (d >= 0 ? '▲ ' : '▼ ') + Math.abs(d).toFixed(2) + '%';
-      deltaEl.className = d >= 0 ? 'up' : 'down';
+      deltaEl.textContent = (shown >= open ? '▲ ' : '▼ ') + change(shown);
+      deltaEl.className = shown >= open ? 'up' : 'down';
     };
     $('#investors').addEventListener('scene:enter', () => { from = performance.now(); });
     return { draw };
@@ -474,7 +512,7 @@
   let drawCursor = () => {};
   if (FINE) {
     const cursor = $('#cursor'), dot = $('#cursorDot'), body = document.body.classList;
-    const hoverSel = 'a, button, [role="button"], [role="link"], [data-tilt], .ship-card, .sites li, .map-node, .dir, .pilot, input, select, .spec__viewer, .cmd li';
+    const hoverSel = 'a, button, [role="button"], [role="link"], [data-tilt], .ship-card, .sites li, .map-node, .dir, .pilot, input, select, .spec__viewer, .cmd li, [data-next]';
     let mx = 0, my = 0, cx = 0, cy = 0, on = false, mag = null;
     // while the pointer is away (outside the window, over a frame, on a touch) there is no drawn cursor to leave behind
     const show = v => { if (on === v) return; on = v; body.toggle('has-cursor', v); if (!v) freeMagnet(); };
@@ -529,12 +567,12 @@
   // every hint ends with how to move on, so scrolling behaves the same everywhere
   const HINTS = {
     hero: ['↓', 'Scroll or hold to launch'],
-    fleet: ['⇆', 'Scroll through the fleet'],
+    fleet: ['⇆', `Scroll through ${SHIPS.length} craft`],
     track: ['◉', 'Hold to boost · scroll to continue'],
     engineering: ['⟲', 'Drag to turn · hold to put it together · scroll to continue'],
     network: ['↓', 'Pick a city · scroll to continue'],
     acquire: ['↓', 'Scroll for credits'],
-    credits: ['↑', 'Scroll up · Home to launch'],
+    credits: ['↑', 'Back to launch · scroll up for the last scene'],
     any: ['↓', 'Scroll to continue'],
   };
   const TOUCH_HINTS = {
@@ -573,18 +611,28 @@
   $('#scTot').textContent = '/' + pad2(N);
 
   let cur = -1, busy = false, started = false, trip = 0, queued = null, lockUntil = 0, spent = false;
-  let pull = 0, lastPull = 0, scrubP = 0, holdP = 0, zoneT = 0;
+  let pull = 0, lastPull = 0, pullKeep = 0, steadyAt = 0, scrubP = 0, holdP = 0, zoneT = 0;
+  // the present stream of wheel events has done its work: nothing for `lock` ms, and a wheel that simply keeps rolling
+  // counts as a new gesture only after `steady` ms
+  const use = (lock = 0, steady = 600) => { const now = performance.now(); spent = true; lockUntil = Math.max(lockUntil, now + lock); steadyAt = now + steady; };
 
-  // which menu entry a scene belongs to, when it has none of its own
-  const NAV_OF = { credits: 'hero', track: 'engineering', anatomy: 'engineering', pilots: 'fleet', statement: 'network' };
   const navTo = $$('a[href^="#"]', nav);
   const mark = (el, on) => { el.classList.toggle('active', on); on ? el.setAttribute('aria-current', 'true') : el.removeAttribute('aria-current'); };
-  const onScroll = () => nav.classList.toggle('scrolled', cur >= 0 && scenes[cur].scrollTop > 8);
+  // the way on: a scene taller than the screen is shown to its end first, and the last scene leads back to the first
+  const nextBtn = $('.next-btn');
+  const unseen = () => { const sc = scenes[cur]; return !sc.dataset.zone && sc.scrollHeight - sc.clientHeight - sc.scrollTop > 24; };
+  const drawNext = () => {
+    const [txt, arrow, name] = unseen() ? ['More', '↓', 'More of this scene'] : cur === N - 1 ? ['Launch', '↑', 'Back to launch'] : ['Next', '↓', 'Next scene'];
+    if (nextBtn.dataset.t === txt) return;
+    nextBtn.dataset.t = txt; nextBtn.firstElementChild.textContent = txt; nextBtn.lastElementChild.textContent = arrow; nextBtn.setAttribute('aria-label', name);
+  };
+  const advance = () => { const sc = scenes[cur]; if (busy) return; if (unseen()) sc.scrollBy({ top: sc.clientHeight * .7, behavior: REDUCED ? 'auto' : 'smooth' }); else go(cur === N - 1 ? 0 : cur + 1); };
+  const onScroll = () => { if (cur < 0) return; nav.classList.toggle('scrolled', scenes[cur].scrollTop > 8); drawNext(); };
   scenes.forEach(sc => sc.addEventListener('scroll', onScroll, { passive: true }));
 
   const hud = () => {
-    const sc = scenes[cur], here = '#' + (NAV_OF[sc.id] || sc.id), b = document.body;
-    $$('button', rail).forEach((el, i) => el.classList.toggle('on', i === cur));
+    const sc = scenes[cur], here = '#' + sc.id, b = document.body;
+    $$('button', rail).forEach((el, i) => { el.classList.toggle('on', i === cur); mark(el, i === cur); });
     if (navAll) $$('button', navAll).forEach((el, i) => mark(el, i === cur));
     navTo.forEach(a => mark(a, a.getAttribute('href') === here));
     $('#scNum').textContent = pad2(cur + 1);
@@ -599,6 +647,7 @@
     nav.classList.toggle('on-yellow', sc.id === 'acquire');
     nav.classList.toggle('on-blue', sc.id === 'statement' || sc.id === 'credits');
     document.title = cur ? `${sc.dataset.title} | FEISAR` : HOME_TITLE;
+    $('#hintGo').textContent = cur === N - 1 ? 'Go to the first scene. ' : 'Next scene. ';
     onScroll();
   };
   const HOME_TITLE = document.title;
@@ -612,7 +661,7 @@
     if (busy && !instant) { if (keep) queued = i; return; }     // the browser's back button waits its turn; nothing else does
     if (i === cur) return;
     const from = cur, prev = scenes[cur], next = scenes[i], down = i > cur, mine = ++trip;
-    busy = spent = true; lockUntil = performance.now() + 950;
+    busy = true; use(950, 1250);
     if (!keep) history.pushState(null, '', '#' + next.id);
     if (!instant && !REDUCED) {
       $('#warpNum').textContent = pad2(i + 1);
@@ -637,7 +686,7 @@
       dispatchEvent(new Event('feisar:scene'));
       if (!document.activeElement?.closest('.cmd')) next.focus({ preventScroll: true });     // the keyboard continues from here
     };
-    const settle = () => { busy = false; if (queued != null) { const q = queued; queued = null; go(q, false, true); } };
+    const settle = () => { busy = false; drawNext(); setTimeout(drawNext, 1200); if (queued != null) { const q = queued; queued = null; go(q, false, true); } };
     if (instant || REDUCED) { swap(); settle(); return; }
     // swap while every bar covers the screen: timed from the bars' actual animation start (a timer started
     // here would drift whenever the browser is busy and reveal the swap in a strip)
@@ -670,9 +719,9 @@
     }
     sc.classList.remove('measuring');
   };
-  addEventListener('feisar:craft', () => { if (cur >= 0 && scenes[cur].id === 'spec') fitScene(scenes[cur]); });
-  addEventListener('resize', () => { if (cur >= 0) fitScene(scenes[cur]); if (innerWidth > 1180) setMenu(false); });
-  document.fonts?.ready.then(() => { if (cur >= 0) fitScene(scenes[cur]); });
+  addEventListener('feisar:craft', () => { if (cur >= 0 && scenes[cur].id === 'spec') { fitScene(scenes[cur]); onScroll(); } });
+  addEventListener('resize', () => { if (cur >= 0) fitScene(scenes[cur]); if (innerWidth > 1180) setMenu(false); onScroll(); });
+  document.fonts?.ready.then(() => { if (cur >= 0) fitScene(scenes[cur]); onScroll(); });
 
   // decode the fleet / spec images in idle time after start-up, so entering those scenes never stalls
   addEventListener('feisar:start', () => (window.requestIdleCallback || (f => setTimeout(f, 800)))(() => {
@@ -697,24 +746,38 @@
   const burger = $('#burger');
   burger.setAttribute('aria-expanded', 'false');
   const menuOpen = () => nav.classList.contains('open');
+  const behind = on => { for (const el of [main, rail, $('#dock')]) el.inert = on; };        // what lies behind an open menu or search cannot be reached
   function setMenu(on) {
     if (on === menuOpen()) return;
+    const inside = nav.contains(document.activeElement);
     nav.classList.toggle('open', on); document.body.classList.toggle('menu-open', on);
-    burger.setAttribute('aria-expanded', String(on)); main.inert = on;
-    if (on) $('.active', navAll || nav)?.scrollIntoView({ block: 'nearest' });
+    burger.setAttribute('aria-expanded', String(on)); behind(on);
+    if (on) { const at = $('.active', navAll); at?.scrollIntoView({ block: 'nearest' }); at?.focus({ preventScroll: true }); } else if (inside) burger.focus({ preventScroll: true });
   }
   burger.addEventListener('click', () => { if (started) setMenu(!menuOpen()); });
 
   // links, rail and buttons pointing at scenes
   document.addEventListener('click', e => {
-    if (e.target.closest('[data-next]')) { go(cur + 1); return; }
+    if (cur < 0) { if (e.target.closest('a[href^="#"]')) e.preventDefault(); return; }
+    if (e.target.closest('[data-next]')) { advance(); return; }
     const r = e.target.closest('[data-go]');
     if (r) { go(+r.dataset.go); return; }
-    const a = e.target.closest('a[href^="#"]');
+    // data-cfg: the craft on the spec sheet; data-ship: the card of the fleet; data-part: the system of the anatomy
+    const a = e.target.closest('a[href^="#"], button[data-cfg]');
     if (!a) return;
     e.preventDefault();
-    go(a.getAttribute('href').slice(1));
+    if (a.dataset.cfg) spec.set(+a.dataset.cfg);
+    if (a.dataset.ship) fleetAsk = +a.dataset.ship;
+    go(a.dataset.cfg ? 'spec' : a.getAttribute('href').slice(1));
+    if (a.dataset.part) showPart(a.dataset.part);
   });
+  // the anatomy may still be building: choose the part as soon as it can be chosen, unless the visitor has moved on
+  const showPart = part => {
+    const t0 = performance.now(), timer = setInterval(() => {
+      const a = window.FEISAR_ANATOMY, here = scenes[cur].id === 'anatomy';
+      if (here && a?.built && a.active) { clearInterval(timer); a.touch(); a.select(part); } else if (performance.now() - t0 > 20000 || (!here && !busy)) clearInterval(timer);
+    }, 150);
+  };
 
   // does the active scene (or the element under the pointer) still have room to scroll that way?
   const canScroll = (el, dy) => {
@@ -731,27 +794,29 @@
      Mouse: the cards slide with the wheel or a drag, and at either end the wheel moves on to the next scene.
      Touch and narrow windows: the browser's own sideways scrolling with snap points. */
   const fleetSec = $('#fleet'), fleetTrack = $('#fleetTrack'), fleetProg = $('#fleetProg'), fleetIdx = $('#fleetIdx'), fleetBg = $('.fleet__bgtype');
-  const cards = $$('.ship-card', fleetTrack), cardInners = $$('.ship-card__inner', fleetTrack);
-  let fx = 0, fxT = 0, fxV = 0, skewed = false, fleetEnd = 0;
+  const cards = $$('.ship-card', fleetTrack);
+  let fx = 0, fxT = 0, fxV = 0, skewed = false, fleetEnd = 0, slidAt = 0, fleetBack = false, fleetAsk = null;
   const fleetNative = () => document.body.classList.contains('coarse') || innerWidth <= 900;
-  const fleetMax = () => fleetEnd;
-  const fleetHUD = p => { fleetProg.style.width = clamp(p, 0, 1) * 100 + '%'; const n = pad2(Math.min(SHIPS.length, 1 + Math.round(clamp(p, 0, 1) * (cards.length - 1)))); if (fleetIdx.textContent !== n) fleetIdx.textContent = n; };
-  const fleetNativeHUD = () => { if (fleetNative()) fleetHUD(fleetTrack.scrollLeft / Math.max(1, fleetTrack.scrollWidth - fleetTrack.clientWidth)); };
+  // where the row stands when a card is the first one in view, and which card that is now
+  const cardAt = c => c.offsetLeft - cards[0].offsetLeft;
+  const nearest = x => cards.reduce((best, c, i) => Math.abs(cardAt(c) - x) < Math.abs(cardAt(cards[best]) - x) ? i : best, 0);
+  const fleetHUD = (x, end) => { const p = clamp(x / Math.max(1, end), 0, 1), n = pad2(p > .995 ? SHIPS.length : Math.min(SHIPS.length, 1 + nearest(x))); fleetProg.style.width = p * 100 + '%'; if (fleetIdx.textContent !== n) fleetIdx.textContent = n; };
+  const fleetNativeHUD = () => { if (fleetNative()) fleetHUD(fleetTrack.scrollLeft, fleetTrack.scrollWidth - fleetTrack.clientWidth); };
   const fleetSize = () => {
-    if (fleetNative()) { fleetTrack.style.transform = ''; if (fleetBg) fleetBg.style.transform = ''; cardInners.forEach(c => { c.style.transform = ''; }); fleetNativeHUD(); return; }
+    if (fleetNative()) { fleetTrack.style.transform = ''; if (fleetBg) fleetBg.style.transform = ''; fleetTrack.style.removeProperty('--sk'); fleetNativeHUD(); return; }
     fleetTrack.scrollLeft = 0;
     const pad = parseFloat(getComputedStyle(fleetTrack).paddingLeft) || 0, last = cards[cards.length - 1];
     fleetEnd = Math.max(0, last.offsetLeft + last.offsetWidth + pad - innerWidth);
     fxT = clamp(fxT, 0, fleetEnd); fx = clamp(fx, 0, fleetEnd); drawFleet();
   };
-  const drawFleet = () => { fleetTrack.style.transform = `translate3d(${-fx}px,0,0)`; if (fleetBg) fleetBg.style.transform = `translate3d(${-fx * .3}px,0,0)`; fleetHUD(fx / (fleetEnd || 1)); };
+  const drawFleet = () => { fleetTrack.style.transform = `translate3d(${-fx}px,0,0)`; if (fleetBg) fleetBg.style.transform = `translate3d(${-fx * .3}px,0,0)`; fleetHUD(fx, fleetEnd); };
   // one card on or back, in either mode
   const fleetStep = d => {
-    const pos = c => c.offsetLeft - cards[0].offsetLeft;
-    if (!fleetNative()) { const at = cards.findIndex(c => pos(c) >= fxT - 4); fxT = clamp(pos(cards[clamp((at < 0 ? cards.length - 1 : at) + d, 0, cards.length - 1)]), 0, fleetEnd); return; }
-    const mid = fleetTrack.scrollLeft, at = cards.reduce((best, c, i) => Math.abs(pos(c) - mid) < Math.abs(pos(cards[best]) - mid) ? i : best, 0);
-    const c = cards[clamp(at + d, 0, cards.length - 1)]; fleetTrack.scrollTo({ left: pos(c), behavior: REDUCED ? 'auto' : 'smooth' });
+    if (!fleetNative()) { const at = cards.findIndex(c => cardAt(c) >= fxT - 4); fxT = clamp(cardAt(cards[clamp((at < 0 ? cards.length - 1 : at) + d, 0, cards.length - 1)]), 0, fleetEnd); return; }
+    fleetTrack.scrollTo({ left: cardAt(cards[clamp(nearest(fleetTrack.scrollLeft) + d, 0, cards.length - 1)]), behavior: REDUCED ? 'auto' : 'smooth' });
   };
+  // a row that was slid freely (trackpad, drag) comes to rest with a whole card at the left
+  const fleetSnap = () => { slidAt = 0; const x = cardAt(cards[nearest(fxT)]); fxT = Math.abs(fleetEnd - fxT) < Math.abs(x - fxT) ? fleetEnd : clamp(x, 0, fleetEnd); };
   fleetTrack.addEventListener('scroll', fleetNativeHUD, { passive: true });
   // keyboard: the card that has the focus slides into view
   fleetTrack.addEventListener('focusin', e => {
@@ -759,7 +824,14 @@
     const l = c.offsetLeft - fxT, first = cards[0].offsetLeft;
     if (l < first - 4 || l + c.offsetWidth > innerWidth - first + 4) fxT = clamp(l < first ? c.offsetLeft - first : c.offsetLeft + c.offsetWidth + first - innerWidth, 0, fleetEnd);
   });
-  fleetSec.addEventListener('scene:enter', e => { if (e.detail.from < cur) { fx = fxT = 0; fleetTrack.scrollLeft = 0; } fleetSize(); });   // coming from before it: the first craft; coming back: where you left it
+  // coming from before it: the first craft; coming back: where you left it, and the wheel upwards leaves at once; a link can ask for a card
+  fleetSec.addEventListener('scene:enter', e => {
+    if (e.detail.from < cur) { fx = fxT = 0; fleetTrack.scrollLeft = 0; }
+    fleetSize(); fleetBack = e.detail.from > cur && fleetAsk == null; slidAt = 0;
+    if (fleetAsk == null) return;
+    const x = cardAt(cards[fleetAsk]); fleetAsk = null;
+    if (fleetNative()) { fleetTrack.scrollLeft = x; fleetNativeHUD(); } else { fx = fxT = clamp(x, 0, fleetEnd); drawFleet(); }
+  });
   addEventListener('resize', () => { if (cur >= 0 && scenes[cur] === fleetSec) fleetSize(); });
   // the whole card opens its spec sheet; a drag that ends on a card does not
   fleetTrack.addEventListener('click', e => { if (dragMoved) { e.preventDefault(); e.stopPropagation(); return; } const c = e.target.closest('.ship-card[data-ship]'); if (c && !e.target.closest('a, button')) { spec.set(+c.dataset.ship); go('spec'); } }, true);
@@ -770,38 +842,43 @@
   COARSE.addEventListener?.('change', setCoarse); setCoarse();
 
   /* ---------------- wheel ----------------
-     One gesture, one scene. Every scene is "pull to advance": the wheel fills a meter, and only a full meter changes scene.
-     A stream of wheel events (trackpad inertia) that has changed scene, scrolled something or reached the end of the
-     fleet is spent: the next pull needs a new gesture. */
-  const PULL = 360;                    // wheel distance (px) needed to change scene
-  let wheelAt = -1e9, wheelMag = 0, stepAt = -1e9;
+     Every scene is "pull to advance": the wheel fills a meter, and only a full meter changes scene, one scene at a time.
+     Mouse: three notches, however slowly they come. Trackpad: a clear push; the inertia that follows is spent, so it
+     never carries the visitor over a second scene. */
+  const NOTCHES = 3, PUSH = 360;       // notches of a mouse wheel, or px of a trackpad, needed to change scene
+  let wheelAt = -1e9, wheelMag = 0, same = 0, notch = false, stepAt = -1e9;
   // seen before anything else on the page, so that wheel events used by the anatomy scene count as well. A new gesture is a
   // clear push against the dying inertia of the last one, or a pause: longer if the wheel only carries on slowing down
   addEventListener('wheel', e => {
-    const size = Math.abs(Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 18 : 1), gap = e.timeStamp - wheelAt;
+    const size = Math.abs(Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 18 : 1), gap = e.timeStamp - wheelAt, now = performance.now();
     if (!size) return;
+    same = Math.abs(size - wheelMag) < 1 ? same + 1 : 0;
+    notch = size >= 50 && (gap > 40 || same > 0);                // a mouse wheel: big steps, all alike. A trackpad sends many small ones that shrink
     const fresh = gap > (size < wheelMag ? 450 : 300) || size > wheelMag * 1.8 + 12;
     wheelAt = e.timeStamp; wheelMag = size;
-    if (fresh && !busy && performance.now() >= lockUntil) spent = false;
+    if (!busy && now >= lockUntil && (fresh || notch && same > 1 && now >= steadyAt)) spent = false;
   }, { capture: true, passive: true });
   addEventListener('wheel', e => {
     if (!started || e.ctrlKey || menuOpen() || cmdOpen()) return;
     const sc = scenes[cur], now = performance.now(), unit = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? innerHeight : 1;
-    const side = Math.abs(e.deltaX) > Math.abs(e.deltaY), dy = (side ? e.deltaX : e.deltaY) * unit;
+    const side = Math.abs(e.deltaX) > Math.abs(e.deltaY), dy = (side ? e.deltaX : e.deltaY) * unit, d = Math.sign(dy);
     if (!dy) return;
     if (sc === fleetSec && !busy) {
       if (fleetNative()) {
         if (side) return;                                       // the track scrolls by itself
         const room = dy > 0 ? fleetTrack.scrollLeft < fleetTrack.scrollWidth - fleetTrack.clientWidth - 4 : fleetTrack.scrollLeft > 4;
-        if (room) { e.preventDefault(); spent = true; if (now - stepAt > 260) { stepAt = now; fleetStep(Math.sign(dy)); } lockUntil = Math.max(lockUntil, now + 500); return; }
-      } else {
-        const max = fleetEnd;
-        if (dy > 0 ? fxT < max - 1 : fxT > 1) { e.preventDefault(); fxT = clamp(fxT + dy * 1.1, 0, max); if (fxT <= 0 || fxT >= max) { lockUntil = now + 700; spent = true; } return; }
-        if (Math.abs(fx - fxT) > 4) { e.preventDefault(); spent = true; return; }       // still sliding to the last card
-      }
+        if (room) { e.preventDefault(); if (now - stepAt > 260) { stepAt = now; fleetStep(d); } use(500); return; }
+      } else if (now < lockUntil) { e.preventDefault(); return; }
+      else if ((dy > 0 ? fxT < fleetEnd - 1 : fxT > 1) && !(fleetBack && dy < 0)) {
+        e.preventDefault(); fleetBack = false;
+        if (notch) { if (now - stepAt > 90) { stepAt = now; slidAt = 0; fleetStep(d); } }        // one notch, one card
+        else if (!spent) { fxT = clamp(fxT + dy * 1.1, 0, fleetEnd); slidAt = now; }
+        if (fxT <= 0 || fxT >= fleetEnd) use(450);
+        return;
+      } else if (Math.abs(fx - fxT) > 40) { e.preventDefault(); return; }      // still sliding to the last card
     }
     if (side && sc !== fleetSec) return;                        // sideways is the browser's own gesture
-    if (canScroll(e.target, dy)) { spent = true; return; }
+    if (canScroll(e.target, dy)) { use(); return; }
     e.preventDefault();
     if (busy || spent || now < lockUntil) return;
     // launch scene: the wheel scrubs the opening cinematic (camera, captions, ignition) instead of leaving it
@@ -809,10 +886,11 @@
       if (scrubP >= .84 || holdP >= .84) return;                // committed: the craft is on its way
       if (dy > 0 || scrubP > 0) { scrubP = clamp(scrubP + dy / 1500, 0, .84); lastPull = now; return; }
     }
-    const to = cur + Math.sign(dy);
+    const to = cur + d;
     if (to < 0 || to >= N) return;
-    lastPull = now;
-    pull = clamp(pull + dy / PULL, -1, 1);
+    lastPull = now; pullKeep = 900;
+    if (pull * d < 0) pull = 0;                                 // the other way: a new pull
+    pull = clamp(pull + (notch ? d * (1 / NOTCHES + .001) : clamp(dy, -100, 100) / PUSH), -1, 1);
     if (Math.abs(pull) >= 1) { pull = 0; go(to); }
   }, { passive: false });
 
@@ -844,7 +922,7 @@
     if (!swipe) return;
     const t = e.touches[0], dx = swipe.x - t.clientX, dy = swipe.y - t.clientY;
     if (!swipe.axis) { if (Math.hypot(dx, dy) < 10) return; swipe.axis = Math.abs(dy) > Math.abs(dx) * 1.2 ? 'y' : 'x'; }
-    if (swipe.axis === 'y') { swipe.p = (dy > 0 ? swipe.down : swipe.up) ? dy / SWIPE : 0; pull = clamp(swipe.p, -1, 1); lastPull = performance.now(); drawTip(); }
+    if (swipe.axis === 'y') { swipe.p = (dy > 0 ? swipe.down : swipe.up) ? dy / SWIPE : 0; pull = clamp(swipe.p, -1, 1); lastPull = performance.now(); pullKeep = 180; drawTip(); }
   }, { passive: true });
   const endSwipe = e => {
     const s = swipe; swipe = null; drawTip();
@@ -858,7 +936,7 @@
      A finger has to rest for a moment first, so that a swipe is never taken for a hold. */
   let holding = false, dragX = null, dragMoved = false, holdTimer = 0, fling = 0, flingAt = 0, heldAt = -1e9, downAt = [0, 0], turnedAt = -1e9;
   let hx = innerWidth / 2, hy = innerHeight / 2, rpx = hx, rpy = hy;
-  const interactive = 'a, button, input, select, textarea, label, .sites, .map-node, .spec__tabs, .stock, .rail, .cmd, .nav, .eng-card';
+  const interactive = 'a, button, input, select, textarea, label, .sites, .map-node, .spec__tabs, .stock, .rail, .dock, .cmd, .nav, .eng-card';
   const startHold = () => { holding = true; swipe = null; drawTip(); document.body.classList.add('holding'); };
   addEventListener('pointerdown', e => {
     dragMoved = false;
@@ -878,7 +956,7 @@
     if (!holding && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 10) clearTimeout(holdTimer);
     if (sc === fleetSec) {
       if (Math.abs(dx) > 6) dragMoved = true;
-      if (dragMoved) { fxT = clamp(fxT - dx, 0, fleetEnd); dragX = e.clientX; fling = lerp(fling, dx / Math.max(1, e.timeStamp - flingAt), .4); flingAt = e.timeStamp; }
+      if (dragMoved) { fxT = clamp(fxT - dx, 0, fleetEnd); fleetBack = false; slidAt = performance.now(); dragX = e.clientX; fling = lerp(fling, dx / Math.max(1, e.timeStamp - flingAt), .4); flingAt = e.timeStamp; }
     } else if (sc.id === 'engineering' && swipe?.axis !== 'y') {
       if (Math.abs(e.clientX - downAt[0]) > 8) dragMoved = true;
       if (!dragMoved) return;
@@ -911,7 +989,7 @@
       e.preventDefault();
       if (canScroll(sc, D)) sc.scrollBy({ top: D * (e.key.startsWith('Page') ? sc.clientHeight * .85 : 120), behavior: REDUCED || e.repeat ? 'auto' : 'smooth' });
       else if (!e.repeat) go(cur + D);                          // a key held down does not run through the site
-    } else if (S && sc === fleetSec) fleetStep(S);
+    } else if (S && sc === fleetSec) { fleetBack = false; slidAt = 0; fleetStep(S); }
     else if (S && sc.id === 'spec') spec.step(S);
     else if (S && sc.id === 'engineering') { if (parts.compact()) parts.step(S); else { STAGE.drag -= S * .22; turnedAt = performance.now(); } }
     else if (e.repeat) return;
@@ -957,26 +1035,6 @@
     return { step, compact };
   })();
 
-  /* ---------------- research: every row opens the place where its work can be seen ---------------- */
-  const WHERE = { 'TRU-FLY': ['anatomy', 'core'], 'GAL-ENG': ['anatomy', 'emitters'], RAMJET: ['spec', 'ls59'], LEVITRON: ['spec', 'ls59'], ARMACALL: ['spec', 'ls59'] };
-  $$('.dir').forEach(row => {
-    const to = WHERE[Object.keys(WHERE).find(k => $('.dir__code', row)?.textContent.toUpperCase().includes(k))];
-    if (!to) return;
-    row.tabIndex = 0; row.setAttribute('role', 'link');
-    const open = () => {
-      if (to[0] === 'spec') spec.set(SHIPS.findIndex(s => s.id === to[1]));
-      go(to[0]);
-      if (to[0] !== 'anatomy') return;
-      // the anatomy may still be building: choose the part as soon as it can be chosen, unless the visitor has moved on
-      const t0 = performance.now(), wait = setInterval(() => {
-        const a = window.FEISAR_ANATOMY, here = cur >= 0 && scenes[cur].id === 'anatomy';
-        if (here && a?.built && a.active) { clearInterval(wait); a.touch(); a.select(to[1]); } else if (performance.now() - t0 > 20000 || (!here && !busy)) clearInterval(wait);
-      }, 150);
-    };
-    row.addEventListener('click', open);
-    row.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
-  });
-
   /* ---------------- command palette ---------------- */
   const cmd = $('#cmd'), cmdInput = $('#cmdInput'), cmdList = $('#cmdList');
   const ENTRIES = [
@@ -998,8 +1056,8 @@
     selCmd(0);
   };
   function cmdOpen() { return cmd.classList.contains('open'); }
-  function openCmd() { if (!started || cmdOpen()) return; setMenu(false); release(); cmdBack = document.activeElement; cmd.classList.add('open'); main.inert = nav.inert = true; cmdInput.value = ''; renderCmd(); cmdInput.focus(); setTimeout(() => { if (cmdOpen()) cmdInput.focus(); }, 60); }
-  function closeCmd() { if (!cmdOpen()) return; cmd.classList.remove('open'); main.inert = nav.inert = false; cmdInput.blur(); cmdBack?.focus?.({ preventScroll: true }); cmdBack = null; }
+  function openCmd() { if (!started || cmdOpen()) return; setMenu(false); release(); cmdBack = document.activeElement; cmd.classList.add('open'); behind(true); nav.inert = true; cmdInput.value = ''; renderCmd(); cmdInput.focus(); setTimeout(() => { if (cmdOpen()) cmdInput.focus(); }, 60); }
+  function closeCmd() { if (!cmdOpen()) return; cmd.classList.remove('open'); behind(false); nav.inert = false; cmdInput.blur(); cmdBack?.focus?.({ preventScroll: true }); cmdBack = null; }
   const runCmd = i => { const x = cmdItems[i]; if (!x) return; closeCmd(); x.run(); };
   $('#cmdBtn').addEventListener('click', openCmd);
   cmd.addEventListener('click', e => { const li = e.target.closest('[data-i]'); if (li) runCmd(+li.dataset.i); else if (e.target === cmd || e.target.closest('.cmd__head')) closeCmd(); });
@@ -1052,7 +1110,7 @@
 
     // interactive 3D scenes
     let ringOn = false, ringP = 0, ringLabel = '';
-    if (pull && now - lastPull > 180) { pull *= Math.pow(.004, dt); if (Math.abs(pull) < .003) pull = 0; }   // springs back
+    if (pull && now - lastPull > pullKeep) { pull *= Math.pow(pullKeep > 500 ? .12 : .004, dt); if (Math.abs(pull) < .01) pull = 0; }   // waits for the next notch, then runs down
     let meter = Math.abs(pull);
     if (sc.id === 'hero') {
       if (holding && holdP < .84) holdP += dt * .26;
@@ -1089,13 +1147,14 @@
     }
 
     // fleet carousel
+    if (slidAt && dragX == null && now - slidAt > 170) fleetSnap();
     if (sc === fleetSec && !fleetNative() && (Math.abs(fx - fxT) > .05 || skewed)) {
       const was = fx;
       fx = lerp(fx, fxT, 1 - Math.pow(.004, dt)); if (Math.abs(fx - fxT) < .3) fx = fxT;
       fxV = dt ? lerp(fxV, (fx - was) / dt, .2) : 0;
       drawFleet();
       const sk = REDUCED ? 0 : clamp(fxV * -.0035, -6, 6); skewed = Math.abs(sk) > .05;
-      cardInners.forEach(c => { if (!c.matches(':hover')) c.style.transform = skewed ? `skewX(${sk.toFixed(2)}deg)` : ''; });
+      fleetTrack.style.setProperty('--sk', skewed ? `${sk.toFixed(2)}deg` : '0deg');      // the card slants, its inside keeps the tilt of the pointer: the two never compete
     }
 
     if (moved && !sc.dataset.zone) { lens.style.translate = `${lx - 260}px ${ly - 260}px`; lens.style.backgroundPosition = `${-(lx - 260) % 48 - 1}px ${-(ly - 260) % 48 - 1}px`; }
