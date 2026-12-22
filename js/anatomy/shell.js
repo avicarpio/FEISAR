@@ -14,7 +14,7 @@ const T = .02;                                             // panel thickness, u
  *  way of showing something that has been taken off. The far side, the tail and the keel pan never move. */
 export const PANELS = {
   canopy: { name: 'Canopy', off: [0, 0, 0], rot: [[1, 0, 0], -1.082, [0, 1.146, -.157]] },
-  sideR: { name: 'Port flank', off: [1.75, -.46, .35], rot: [[0, 0, 1], -.22, [.6, 0, 0]], with: 'keel' },
+  sideR: { name: 'Port flank', off: [2.0, -.46, .4], rot: [[0, 0, 1], -.22, [.6, 0, 0]], with: 'keel' },
   nose: { name: 'Nose cone', off: [0, 0, 2.35], with: 'keel' },
   deck: { name: 'Forward deck', off: [0, 0, 0], phantom: true },
   spine: { name: 'Dorsal spine', off: [0, 0, 0], phantom: true },
@@ -25,6 +25,12 @@ export const PANELS = {
   brakeR: { name: 'Port airbrake', on: 'sideR', hinge: [[.63, -.77, 0], [.665, .645, -.71]], with: 'pods' },
   brakeL: { name: 'Starboard airbrake', on: 'sideL', hinge: [[-.63, -.77, 0], [-.665, .645, -.71]], with: 'pods' },
 };
+
+/** the draughtsman's dashed blue line: something that has been taken off, or the way it went */
+export function dashed() {
+  const m = new THREE.LineDashedMaterial({ color: 0x0047bb, dashSize: .07, gapSize: .035, transparent: true, opacity: 0, depthWrite: false });
+  m.onBeforeCompile = sh => { sh.fragmentShader = 'layout(location = 1) out highp vec4 gInfo;\n' + sh.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '#include <premultiplied_alpha_fragment>\n gInfo = vec4(0.);').replace('#include <colorspace_fragment>', ''); }; return m;
+}
 
 /* ---------------- geometry helpers ---------------- */
 const keyOf = (p, i) => `${p[i * 3].toFixed(3)},${p[i * 3 + 1].toFixed(3)},${p[i * 3 + 2].toFixed(3)}`;
@@ -95,15 +101,17 @@ export function buildShell(model, stage) {
   // a flank without its airbrake (its own plate) and without the outrigger, which is bolted to the frame and stays
   const isArm = b => b.lo[1] > .28 && b.hi[1] < .47 && b.hi[2] < .54;
   const flank = (s, want) => { const g = src['side_' + s].g, p = pieces(g); return pickTris(g, (c, v, t) => { const b = p.box[p.of[t]], out = [0, 3, 6].every(i => Math.abs(v[i]) * .76 + v[i + 1] * .65 > .9); return (isArm(b) ? 'arm' : isFunnel(b) ? (out ? 'brake' : 'well') : 'skin') === want; }); };
+  // two ledges behind the rear hoop belong to the flanks: they must not swing up with the canopy
+  const ledge = v => v[2] < -.139 && v[5] < -.139 && v[8] < -.139 && Math.min(Math.abs(v[0]), Math.abs(v[3]), Math.abs(v[6])) > .3, cf = src.canopy_frame;
   const parts = {
     nose: [[src.nose.g, body]],
     deck: [[pickTris(src.hull.g, (c, v, t) => HB(t).n < 60 && HB(t).lo[2] > .9), body]],
     spine: [[pickTris(src.hull.g, (c, v, t) => HB(t).n > 60 && spineTri(v)), body]],
     tail: [[pickTris(src.hull.g, (c, v, t) => HB(t).n > 60 && !spineTri(v) && c[2] < -1.9 && Math.abs(c[0]) < .36 && c[1] > .02), body], [pickTris(src.rear.g, c => Math.abs(c[0]) < .3), src.rear.m]],
     belly: [[pickTris(src.hull.g, (c, v, t) => HB(t).n > 60 && !spineTri(v) && !(c[2] < -1.9 && Math.abs(c[0]) < .36 && c[1] > .02)), body], [pickTris(src.rear.g, c => Math.abs(c[0]) >= .3), src.rear.m]],
-    sideR: [[flank('R', 'skin'), body]], sideL: [[flank('L', 'skin'), body]],
+    sideR: [[flank('R', 'skin'), body], [pickTris(cf.g, (c, v) => ledge(v) && c[0] > 0), cf.m]], sideL: [[flank('L', 'skin'), body], [pickTris(cf.g, (c, v) => ledge(v) && c[0] < 0), cf.m]],
     brakeR: [[flank('R', 'brake'), body]], brakeL: [[flank('L', 'brake'), body]], arms: [[flank('R', 'arm'), body], [flank('L', 'arm'), body]],
-    canopy: [[src.canopy_frame.g, src.canopy_frame.m]],
+    canopy: [[pickTris(cf.g, (c, v) => !ledge(v)), cf.m]],
   };
   // glow strips travel with the panel they are painted on
   const glow = pieces(src.glow.g), GP = src.glow.g.attributes.position.array, home = {};
@@ -123,8 +131,7 @@ export function buildShell(model, stage) {
       if (!['canopy', 'arms'].includes(id)) solid.push(...g.attributes.position.array);
     }
     if (PANELS[id].phantom) {
-      const e = new THREE.EdgesGeometry(list[0][0], 24), m = new THREE.LineDashedMaterial({ color: 0x0047bb, dashSize: .07, gapSize: .035, transparent: true, opacity: 0, depthWrite: false });
-      m.onBeforeCompile = sh => { sh.fragmentShader = 'layout(location = 1) out highp vec4 gInfo;\n' + sh.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '#include <premultiplied_alpha_fragment>\n gInfo = vec4(0.);').replace('#include <colorspace_fragment>', ''); };
+      const e = new THREE.EdgesGeometry(list[0][0], 24), m = dashed();
       const l = new THREE.LineSegments(e, m); l.computeLineDistances(); l.renderOrder = 6; l.userData.noPick = true; group.userData.phantom = l;
     }
     if (PANELS[id].hinge) { const [, pv] = PANELS[id].hinge; for (const o of group.children) o.geometry.translate(-pv[0], -pv[1], -pv[2]); group.position.set(...pv); panels[PANELS[id].on].add(group); }

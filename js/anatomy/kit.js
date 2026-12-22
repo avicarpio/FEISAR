@@ -245,11 +245,6 @@ export class Asm {
     if (plugs) for (const [p, q] of [[pts[0], pts[2]], [pts[pts.length - 1], pts[pts.length - 3]]]) { const d = q.clone().sub(p).normalize(); this.cyl(p, p.clone().addScaledVector(d, r * 4.5), r * 1.7, { mat: 'gun', seg: 12 }); this.cyl(p.clone().addScaledVector(d, r * 4.5), p.clone().addScaledVector(d, r * 7), r * 1.35, { mat: 'rubber', seg: 12 }); }
     return this;
   }
-  /** Corrugated hose */
-  hose(ctrl, r, { mat = 'rubber', pitch = r * .9, sides = 12, fx = 0 } = {}) {
-    const c = new THREE.CatmullRomCurve3(ctrl.map(vec)), L = c.getLength(), n = Math.max(12, Math.round(L / pitch * 4 * (.6 + .4 * this.q))), pts = c.getSpacedPoints(n);
-    return this.sweep(pts, (s, l) => r * (1 + .11 * Math.cos(l / pitch * TAU)), { mat, sides, fx });
-  }
   /** A loom: `n` cables running side by side along one route, tied every `tie` units */
   loom(ctrl, n, r, { mats = ['rubber'], tie = .28, tieMat = 'yellow', fx = 0 } = {}) {
     const c = new THREE.CatmullRomCurve3(ctrl.map(vec)), L = c.getLength(), m = Math.max(8, Math.round(L / .03 * (.5 + .5 * this.q))), P = c.getSpacedPoints(m), F = c.computeFrenetFrames(m, false);
@@ -258,12 +253,6 @@ export class Asm {
     for (let k = 0; k < n; k++) { const inner = n >= 7 && k === n - 1, a = k / (n >= 7 ? n - 1 : n) * TAU, rr = inner ? 0 : R; this.sweep(P.map((p, i) => p.clone().addScaledVector(U[i][0], Math.cos(a + i / m * 1.2) * rr).addScaledVector(U[i][1], Math.sin(a + i / m * 1.2) * rr)), r, { mat: mats[k % mats.length], sides: 7, fx }); }
     if (tie) for (let s = tie / 2; s < L - tie * .2; s += tie) { const t = s / L, p = c.getPointAt(t), d = c.getTangentAt(t); this.cyl(p.clone().addScaledVector(d, -r * .8), p.clone().addScaledVector(d, r * .8), R + r * 1.35, { mat: tieMat, seg: 14 }); }
     return this;
-  }
-  /** Helical winding */
-  coil(o, axis, R, r, length, turns, { mat = 'copper', sides = 7, fx = 0, r1 = R } = {}) {
-    const [u, v, w] = frame(axis), O = vec(o), n = Math.round(turns * this.seg(26)), pts = [];
-    for (let i = 0; i <= n; i++) { const t = i / n, a = t * turns * TAU, q = R + (r1 - R) * t; pts.push(O.clone().addScaledVector(w, t * length).addScaledVector(u, Math.cos(a) * q).addScaledVector(v, Math.sin(a) * q)); }
-    return this.sweep(pts, r, { mat, sides, fx });
   }
   /** Control points → polyline with circular corners */
   route(ctrl, bend) {

@@ -15,7 +15,8 @@ const $ = (s, el) => el.querySelector(s), clamp = (v, a, b) => Math.max(a, Math.
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HOME = { az: 52.6, el: 24.9 }, HOLD = 2.4, MAX_ZOOM = 11;
 const byId = Object.fromEntries(SYSTEMS.map(s => [s.id, s]));
-const KEY = ['cell', 'core', 'bank', 'thrust', 'emitters', 'armacall', 'sensors', 'intake'];      // labelled when nothing is chosen
+const KEY = ['cell', 'thrust', 'emitters', 'armacall', 'core', 'sensors', 'bank', 'intake'];      // labelled when nothing is chosen; when room is short the last ones go first
+const two = n => String(n).padStart(2, '0');
 
 export class Anatomy {
   constructor(section, world) {
@@ -32,13 +33,14 @@ export class Anatomy {
     if (this.flat) return Promise.resolve();
     return this.ready ??= (async () => {
       const phone = innerWidth < 760 || this.pointer.kind === 'touch' && Math.min(screen.width, screen.height) < 800, tier = phone ? 'low' : 'high'; this.tier = tier;
-      this.stage = new Stage({ renderer: this.world.renderer, tier }); this.stage.onrestore = () => { this.dirty = 9; }; this.craft = new Craft(this.stage);
+      this.stage = new Stage({ renderer: this.world.renderer, tier }); this.stage.onrestore = () => { this.dirty = 9; this.pause(); }; this.craft = new Craft(this.stage);
       this.scale = phone ? Math.min(devicePixelRatio || 1, 2) : clamp((devicePixelRatio || 1) * 1.5, 1, 2);
       try { await Promise.race([document.fonts.ready, new Promise(ok => setTimeout(ok, 3000))]); } catch { /* labels fall back */ }
       await this.craft.build(this.world.model, SYSTEMS, { quality: phone ? .4 : 1, progress: p => this.section.style.setProperty('--built', p) });
+      this.points = { open: this.craft.extent(true), shut: this.craft.extent(false) };
       const spots = [2.11, .55, -1.64, -1.64], xs = [0, 0, 1.12, -1.12]; this.stage.floor.material.userData.spots.value.forEach((v, i) => v.set(xs[i], spots[i], i < 2 ? .75 : .5, 0));
-      this.built = true; this.section.classList.add('is-built'); this.layout(); this.home(); Object.assign(this.cam, this.goal); this.dirty = 9;
-      if (this.active) this.arrive();
+      if (!this.active) await this.stage.warm();              // compile and upload now, not at the moment the scene opens
+      this.built = true; this.section.classList.add('is-built'); this.dirty = 9; if (this.active) this.arrive();
     })();
   }
 
@@ -47,16 +49,20 @@ export class Anatomy {
 
   /** no 3D on this machine: a still picture, but every chapter and system can still be read */
   flatten() {
-    const no = () => {}; this.flat = true; this.craft = { asm: {}, panel: {}, isOpen: true, field: false, setOpen: no, setField: no, select: no, group: no, snap: no };
-    this.section.classList.add('no-3d'); this.built = true; this.active = true; this.phase = null; this.ui(); this.dock(); addEventListener('resize', () => this.dock()); return this;
+    const no = () => {}; if (this.craft?.root) this.real = this.craft; this.flat = true; this.craft = { asm: {}, panel: {}, isOpen: true, field: false, setOpen: no, setField: no, select: no, group: no, snap: no };
+    this.section.classList.add('no-3d'); this.built = true; this.phase = null; this.ui(); this.dock(); if (!this.flatly) { this.flatly = true; addEventListener('resize', () => this.dock()); } return this;
   }
+  /** the picture was only a rest for a machine that had fallen behind: the next visit tries the real thing again */
+  unflatten() { if (!this.flat || !this.real || (this.again = (this.again || 0) + 1) > 2) return; this.flat = false; this.craft = this.real; this.section.classList.remove('no-3d'); this.pause(); }
+  /** what comes after a hidden tab or a lost graphics card says nothing about how fast this machine is */
+  pause() { this.last = 0; this.drawn = false; this.warm = 0; this.stuck = 0; this.times = []; }
 
   /* ---------------- scene life ---------------- */
   /** `below`: the visitor came up from the scene after this one, so scrolling up means going on, not zooming, until the pointer moves */
-  enter(below = false) { this.active = true; this.coast = true; this.below = below; this.point0 = null; this.t = 0; this.last = 0; this.touched = false; this.reset(); if (this.flat) return; this.prepare().catch(e => { console.error('anatomy', e); this.flatten(); }); if (this.built) this.arrive(); }
+  enter(below = false) { this.active = true; this.coast = true; this.below = below; this.point0 = null; this.t = 0; this.last = 0; this.touched = false; this.unflatten(); this.reset(); if (this.flat) return; this.pause(); this.prepare().catch(e => { console.error('anatomy', e); this.flatten(); }); if (this.built) this.arrive(); }
   leave() { this.active = false; this.tour(false); this.phase = null; this.tip(null); for (const t of Object.values(this.el?.tag || {})) for (const e of [t.el, t.line, t.dot]) e.classList.remove('on'); if (this.built) { this.reset(); if (!this.flat) { this.craft.snap(); this.stage.rest(); } } }
   reset() { this.sel = this.chapter = null; this.home(); Object.assign(this.cam, this.goal); this.vel = {}; if (this.craft) { this.craft.select(null); this.craft.setOpen(false); this.craft.setField(false); this.craft.brakeOn = false; } this.ui(); }
-  arrive() { this.layout(); this.phase = 'hold'; this.phaseT = 0; this.dirty = 9; if (REDUCED) { this.craft.setOpen(true); this.phase = null; this.ui(); } }
+  arrive() { this.layout(); this.home(); Object.assign(this.cam, this.goal); this.cur = this.fitS; this.phase = 'hold'; this.phaseT = 0; this.dirty = 9; if (REDUCED) { this.craft.setOpen(true); this.phase = null; this.ui(); } }
   /** the visitor has taken over: the camera is theirs, but the craft still opens when its time comes */
   touch() { if (!this.touched) { this.touched = true; this.section.classList.add('is-touched'); } this.dirty = Math.max(this.dirty, 2); }
 
@@ -72,7 +78,7 @@ export class Anatomy {
   select(id, { keepTour = false, stay = false } = {}) {
     if (!this.built) return; this.phase = null; if (!keepTour) this.tour(false);
     this.sel = id && byId[id] ? id : null; const s = byId[this.sel]; if (s && this.chapter && s.ch !== this.chapter) this.chapter = null;
-    if (s) { this.craft.setOpen(true); if (!stay) this.frame_(s); } else this.home();
+    if (s) { this.craft.setOpen(true); this.refit(); if (!stay) this.frame_(s); } else this.home();
     this.craft.group(this.chapter && !s ? SYSTEMS.filter(q => q.ch === this.chapter).map(q => q.id) : null); this.craft.select(this.sel); this.craft.brakeOn = this.sel === 'pods'; this.hover = 0; this.tip(null); this.ui();
   }
   whole() { this.chapter = null; this.select(null); }
@@ -84,27 +90,35 @@ export class Anatomy {
   /** the part of the screen the drawing may use, in CSS pixels */
   region() {
     const w = innerWidth, h = innerHeight;
-    if (w <= 900) return w > h ? { x: w * .44, y: 54, w: w * .56, h: h - 118 } : { x: 0, y: 112, w, h: h * (w >= 600 ? .5 : .4) };
-    const left = Math.min(Math.max(w * .3, 392), 500); return { x: left, y: 96, w: w - left - this.gutter, h: h - 96 - 118 };
+    if (w <= 900) return w > h ? { x: w * .44, y: 54, w: w * .56, h: h - 118 } : { x: 0, y: 112, w, h: h * (w >= 600 ? .5 : h < 700 ? .3 : .4) };
+    const left = Math.min(Math.max(w * .325, 400), 524); return { x: left, y: 96, w: w - left - this.gutter, h: h - 96 - 118 };
   }
   layout() {
     this.dock();
-    if (!this.built || this.flat) return; const w = innerWidth, h = innerHeight; this.w = w; this.h = h; this.gutter = Math.max(24, w - this.el.bar.getBoundingClientRect().right || 0);
-    this.stage.setSize(w, h, this.scale); const r = this.R = this.region(), c = this.stage.camera; c.aspect = w / h;
-    c.setViewOffset(w, h, w / 2 - (r.x + r.w / 2), h / 2 - (r.y + r.h / 2), w, h); this.fit = this.measure(this.craft.isOpen); this.fitS = this.sel || this.goal.zoom > 1.05 ? this.fit.s : Math.max(this.fit.s, this.measure(this.craft.isOpen, this.goal.az, this.goal.el).s); this.cur ??= this.fitS; this.dirty = Math.max(this.dirty, 3); this.crisp = false;
+    if (!this.built || this.flat) return; const w = innerWidth, h = innerHeight; this.w = w; this.h = h; this.gutter = Math.max(24, w - this.el.bar.getBoundingClientRect().right || 0); for (const t of Object.values(this.el.tag)) t.w = 0;
+    this.stage.setSize(w, h, this.pixels(this.scale)); const r = this.R = this.region(), c = this.stage.camera; c.aspect = w / h;
+    c.setViewOffset(w, h, w / 2 - (r.x + r.w / 2), h / 2 - (r.y + r.h / 2), w, h); this.refit(); if (!this.sel && this.goal.zoom <= 1.05) this.fitS = Math.max(this.fit.s, this.measure(this.craft.isOpen, this.goal.az, this.goal.el).s); this.cur ??= this.fitS; this.dirty = Math.max(this.dirty, 3); this.crisp = false;
   }
-  /** units per pixel and centre that show the whole craft in the region */
+  /** four million pixels are plenty: a 4K screen does not need all of its own */
+  pixels(scale) { return Math.min(scale, Math.max(.75, Math.sqrt(4.2e6 / (innerWidth * innerHeight)))); }
+  refit() { if (this.R) { this.fit = this.measure(this.craft.isOpen); this.fitS = this.fit.s; } }
+  /** units per pixel and centre that show the whole craft in the region, with room above and below it for the rows of names */
   measure(open, az = HOME.az, el = HOME.el) {
-    const box = open ? [[-1.72, 3.45], [-.7, 1.75], [-3.3, 6.95]] : [[-1.75, 1.75], [-.7, 1.2], [-3.3, 5]], [u, v] = this.axes(az, el); let a = [9, 9], b = [-9, -9];
-    for (const x of box[0]) for (const y of box[1]) for (const z of box[2]) { if (open && x > 2 && (y > .8 || z > 2.9) || open && z > 5 && y > 1) continue; const p = new THREE.Vector3(x, y, z), q = [p.dot(u), p.dot(v)]; for (const i of [0, 1]) { a[i] = Math.min(a[i], q[i]); b[i] = Math.max(b[i], q[i]); } }
-    const s = Math.max((b[0] - a[0]) / (this.R.w * .93), (b[1] - a[1]) / (this.R.h * .9)), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = new THREE.Vector3().crossVectors(u, v);
-    const mid = new THREE.Vector3(0, .2, .85), t = u.clone().multiplyScalar(c[0]).addScaledVector(v, c[1]).addScaledVector(n, mid.dot(n)); return { s, t };
+    const P = this.points[open ? 'open' : 'shut'], [u, v] = this.axes(az, el), n = new THREE.Vector3().crossVectors(u, v), R = this.R, names = open && innerWidth > 900, usual = az === HOME.az && el === HOME.el;
+    const top = names ? usual ? 40 : 104 : 0, foot = names ? usual ? 24 : 58 : 0, lens = innerHeight / (2 * Math.tan(this.stage.camera.fov * RAD / 2)), deep = n.dot(new THREE.Vector3(0, .2, .85)); let cu = 0, cv = 0, s = 0;
+    // three rounds: what stands nearer to the camera looks bigger, and how much depends on the distance being worked out
+    for (let round = 0; round < 3; round++) {
+      let a0 = 99, a1 = 99, b0 = -99, b1 = -99; const d = s * lens;
+      for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2], k = s ? d / (d - (x * n.x + y * n.y + z * n.z - deep)) : 1, p = (x * u.x + y * u.y + z * u.z - cu) * k, q = (x * v.x + y * v.y + z * v.z - cv) * k; if (p < a0) a0 = p; if (p > b0) b0 = p; if (q < a1) a1 = q; if (q > b1) b1 = q; }
+      s = Math.max((b0 - a0) / (R.w * .985), (b1 - a1) / ((R.h - top - foot) * .97)); cu += (a0 + b0) / 2; cv += (a1 + b1) / 2 + (top - foot) / 2 * s;
+    }
+    return { s, t: u.clone().multiplyScalar(cu).addScaledVector(v, cv).addScaledVector(n, deep) };
   }
   axes(az, el) { const a = az * RAD, e = el * RAD; return [new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), new THREE.Vector3(-Math.sin(a) * Math.sin(e), Math.cos(e), -Math.cos(a) * Math.sin(e))]; }
-  home() { if (this.R) { this.fit = this.measure(this.craft?.isOpen); this.fitS = this.fit.s; this.cur ??= this.fitS; } const t = this.fit?.t || new THREE.Vector3(0, .25, .85); this.goal = { az: HOME.az, el: HOME.el, zoom: 1, x: t.x, y: t.y, z: t.z }; this.dirty = Math.max(this.dirty, 2); }
+  home() { if (this.R && !this.flat) { this.refit(); this.cur ??= this.fitS; } const t = this.fit?.t || new THREE.Vector3(0, .25, .85); this.goal = { az: HOME.az, el: HOME.el, zoom: 1, x: t.x, y: t.y, z: t.z }; this.dirty = Math.max(this.dirty, 2); }
   frame_(s) {
     if (this.flat) return;
-    const A = this.craft.asm[s.id], P = s.panel && this.craft.panel[s.panel], v = this.craft.isOpen && s.openView || s.view, c = (P ? new THREE.Box3().setFromObject(P.g).getCenter(new THREE.Vector3()) : A.focus.clone()); if (!P) c.add(new THREE.Vector3(...(s.lift || [0, 0, 0])));
+    const A = this.craft.asm[s.id], P = s.panel && this.craft.panel[s.panel], v = this.craft.isOpen && s.openView || s.view, c = P ? this.craft.centreOf(s.panel, this.craft.isOpen) : A.focus.clone(); if (!P) c.add(new THREE.Vector3(...(s.lift || [0, 0, 0])));
     const phone = innerWidth <= 900; this.goal = { az: v[0], el: v[1], zoom: v[2] * (phone ? .8 : 1), x: c.x, y: c.y, z: c.z }; this.dirty = Math.max(this.dirty, 2);
   }
   zoomBy(f, at) {
@@ -124,7 +138,7 @@ export class Anatomy {
     if (!this.active || !this.built || this.flat) return;
     const ms = now - (this.last || now), dt = Math.min(ms / 1000, .1); this.last = now; this.t += dt;
     if (innerWidth !== this.w || innerHeight !== this.h) { this.layout(); if (!this.sel && this.goal.zoom <= 1.001) this.home(); }
-    if (this.phase === 'hold' && (this.phaseT += Math.min(ms / 1000, 1)) > HOLD) { this.phase = null; this.craft.setOpen(true); if (this.touched) { this.fit = this.measure(true); this.fitS = this.fit.s; } else this.home(); this.ui(); }
+    if (this.phase === 'hold' && (this.phaseT += Math.min(ms / 1000, 1)) > HOLD) { this.phase = null; this.craft.setOpen(true); if (this.touched) { this.refit(); this.turn(0, 0); } else this.home(); this.ui(); }
     if (this.touring && (this.tourT += dt) > 6) { this.tourT = 0; this.step(1, { keepTour: true }); }
     // camera: critically damped towards its goal
     let cam = false; if (this.fitS && Math.abs(this.fitS - this.cur) > 1e-6) { const k = REDUCED ? 1 : 1 - Math.exp(-dt * 6); this.cur += (this.fitS - this.cur) * k; if (Math.abs(this.fitS - this.cur) < this.fitS * 5e-4) this.cur = this.fitS; cam = true; } const w = this.dragging ? 16 : 5.2; let daz = this.goal.az - this.cam.az; if (Math.abs(daz) > 180) this.cam.az += Math.sign(daz) * 360;
@@ -133,21 +147,21 @@ export class Anatomy {
     this.camMoves = cam; if (cam || moving) { this.dirty = Math.max(this.dirty, 2); this.stillT = 0; } else this.stillT = (this.stillT || 0) + dt;
     // a slower machine moves the craft with fewer pixels; as soon as it stands still it gets one picture with all of them
     const full = this.top0 && this.scale < this.top0 && this.stillT > .12;
-    if (this.crisp && (cam || moving)) { this.crisp = false; this.stage.setSize(this.w, this.h, this.scale); }
-    else if (full && !this.crisp) { this.crisp = true; this.stage.setSize(this.w, this.h, this.top0); this.dirty = Math.max(this.dirty, 1); }
+    if (this.crisp && (cam || moving)) { this.crisp = false; this.stage.setSize(this.w, this.h, this.pixels(this.scale)); }
+    else if (full && !this.crisp) { this.crisp = true; this.stage.setSize(this.w, this.h, this.pixels(this.top0)); this.dirty = Math.max(this.dirty, 1); }
     const draws = this.dirty > 0; if (draws) { this.dirty--; this.place(); const slow = this.tier === 'low' && !moving; this.stage.render({ shadows: geo && (!slow || !(this.beat = ((this.beat || 0) + 1) % 5)) || this.dirty > 6, front: this.craft.front() }); this.tune(this.drawn ? ms : 0); if (this.flat) return; this.tags(); }
     this.drawn = draws && !this.crisp; if (this.flat) return; this.look(); this.probe(now);
   }
   place() {
     const c = this.stage.camera, { az, el, zoom, x, y, z } = this.cam, d = this.cur * this.h / (2 * Math.tan(c.fov * RAD / 2)), a = az * RAD, e = el * RAD, rise = this.craft.rise || 0;
     const T = this.eye ??= new THREE.Vector3(); T.set(x, y + rise * (zoom > 1.2 ? 1 : .35), z); c.zoom = zoom; c.position.set(T.x + Math.sin(a) * Math.cos(e) * d, T.y + Math.sin(e) * d, T.z + Math.cos(a) * Math.cos(e) * d); c.lookAt(T); c.near = Math.max(1, d - 12); c.far = d + 24; c.updateProjectionMatrix(); c.updateMatrixWorld(); this.stage.focus = d / zoom;
-    this.stage.floor.visible = el > 1.5;
+    const deg = Math.abs(el); this.stage.floor.visible = deg > 1; this.stage.floor.material.userData.see.value = clamp((deg - 1) / 6, 0, 1);
   }
   /** slower machines get fewer pixels, not fewer frames; after ten quiet seconds the sharper picture gets one more chance.
    *  a machine that cannot draw it at all (no graphics card) gets the still picture, with every text still there */
   tune(ms) {
     if (ms <= 0 || document.hidden || this.fixed || (this.warm = (this.warm || 0) + 1) < 3) return;      // the first pictures also compile the shaders
-    if (ms > 700) { if ((this.stuck = (this.stuck || 0) + 1) > 1) { this.stage.rest(); this.flatten(); } return; }
+    if (ms > 700) { if ((this.stuck = (this.stuck || 0) + 1) > 1) { this.stage.rest(); this.flatten(); } return; } this.stuck = 0;
     this.times.push(ms); const n = this.times.length, sum = this.times.reduce((a, b) => a + b, 0); if (n < 36 && (n < 5 || sum < 1500)) return;
     const m = this.times.sort((a, b) => a - b)[n >> 1]; this.times = []; this.top ??= this.top0 = this.scale;
     if (m > 26) {
@@ -170,8 +184,8 @@ export class Anatomy {
     if (!s || !this.craft) { el.classList.remove('on'); U.uHover.value.set(-1, -1); this.section.classList.remove('can-pick'); return; }
     const A = this.craft.asm[sys]; near ? U.uHover.value.set(pid - .5, pid + .5) : A && U.uHover.value.set(part.asm === 'hull' ? pid - .5 : A.ids[0] - .5, part.asm === 'hull' ? pid + .5 : A.ids[1] + .5);
     this.section.classList.toggle('can-pick', !(near && this.sel === sys));
-    const name = near && part.name ? part.name : s.name, note = near && part.name ? part.note : this.craft.isOpen ? '' : 'Click to open the craft';
-    if (el.dataset.k !== name) { el.dataset.k = name; $('b', el).textContent = name; $('span', el).textContent = note || (near ? s.name : ''); }
+    const own = near && part.name, name = own ? part.name : s.plain, note = own ? part.note || (part.name !== s.name ? s.plain : '') : this.craft.isOpen ? (s.name !== s.plain ? s.name : '') : 'Click to open the craft';
+    if (el.dataset.k !== name) { el.dataset.k = name; $('b', el).textContent = name; $('span', el).textContent = note === name ? '' : note; }
     const x = clamp(this.pointer.x + 18, 8, innerWidth - 300), y = clamp(this.pointer.y + 20, 90, innerHeight - 150); el.style.transform = `translate(${x}px, ${y}px)`; el.classList.toggle('on', this.pointer.kind === 'mouse' && !this.dragging);
   }
 
@@ -188,30 +202,38 @@ export class Anatomy {
   }
   /** where a system's label points, in CSS pixels */
   anchor(s) {
-    const v = this.tmp ??= new THREE.Vector3(), A = this.craft.asm[s.id], P = s.panel && this.craft.panel[s.panel]; if (P) new THREE.Box3().setFromObject(P.g).getCenter(v); else v.copy(A.at).applyMatrix4(A.g.matrixWorld);
+    const v = this.tmp ??= new THREE.Vector3(), A = this.craft.asm[s.id], P = s.panel && this.craft.panel[s.panel]; v.copy(A.at).applyMatrix4((P ? P.g : A.g).matrixWorld);
     v.project(this.stage.camera); return { x: (v.x * .5 + .5) * this.w, y: (-v.y * .5 + .5) * this.h };
   }
   tags() {
     const phone = innerWidth <= 900, z = this.cam.zoom, seen = this.seen, show = this.craft.isOpen && !this.sel && this.craft.openness() > .82 && z < 6;
-    let want = !show ? [] : this.chapter ? SYSTEMS.filter(s => s.ch === this.chapter) : seen ? SYSTEMS : phone ? [] : KEY.filter(k => !(k === 'bank' && (this.w < 1200 || this.h < 820) || k === 'intake' && this.w < 1200)).map(k => byId[k]);
-    if (seen) want = want.filter(s => seen.has(s.id)).sort((a, b) => (KEY.indexOf(b.id) >= 0) - (KEY.indexOf(a.id) >= 0)).slice(0, phone ? 5 : z > 1.9 ? 5 : 8);
-    const R = this.R, list = [];
-    for (const s of SYSTEMS) { const t = this.el.tag[s.id], on = want.includes(s) && !!this.craft.asm[s.id]; for (const e of [t.el, t.line, t.dot]) e.classList.toggle('on', on); if (on) list.push({ t, s, ...this.anchor(s), w: t.w || (t.w = t.el.offsetWidth) }); else t.was = null; }
-    if (phone) return this.badges(list);
-    const lo = R.x + 6, hi = this.w - this.gutter, step = 41, H = 17;
-    // the box the craft takes up: rows start above and below it
-    for (const side of ['t', 'b']) {
-      const row = list.filter(q => (seen ? (q.y < R.y + R.h * .62 ? 't' : 'b') : q.s.tag) === side).sort((a, b) => b.x - a.x), put = [], most = !seen ? 8 : side === 't' ? 3 : 2;
-      // every leader is vertical. Each plate takes the row nearest the craft where it covers no other plate and no leader crosses it
-      for (const q of row) {
-        const tries = []; for (let r = 0; r < most; r++) for (const left of [0, 1]) tries.push([r, left]); if (q.t.was) tries.unshift(q.t.was);
-        const ok = ([r, left]) => { const l = clamp(left ? q.x - q.w + 15 : q.x - 15, lo, hi - q.w); return put.every(p => (p.r !== r || p.l > l + q.w + 10 || p.l + p.w + 10 < l) && !(p.r < r && q.x > p.l - 4 && q.x < p.l + p.w + 4) && !(p.r > r && p.x > l - 4 && p.x < l + q.w + 4)) && [r, l, left]; };
-        const fit = tries.reduce((f, t) => f || (t[0] < most ? ok(t) : null), null); if (!fit && seen) { for (const e of [q.t.el, q.t.line, q.t.dot]) e.classList.remove('on'); q.t.was = null; continue; } // turned: a name that would lie on the craft waits
-        const hit = fit || [put.length, clamp(q.x - 15, lo, hi - q.w), 0]; q.r = hit[0]; q.l = hit[1]; q.t.was = [hit[0], hit[2]]; put.push(q);
-      }
-      const n = Math.max(0, ...put.map(q => q.r));
-      for (const q of put) { const y = side === 't' ? R.y + 24 + (n - q.r) * step : R.y + R.h - 20 - (n - q.r) * step, x = clamp(q.x, q.l + 3, q.l + q.w - 3); q.t.el.style.transform = `translate(${q.l.toFixed(1)}px, ${y}px) translateY(-50%)`; q.t.line.setAttribute('d', `M${x.toFixed(1)} ${side === 't' ? y + H : y - H} V${q.y.toFixed(1)}`); q.t.dot.setAttribute('cx', x.toFixed(1)); q.t.dot.setAttribute('cy', q.y.toFixed(1)); }
+    let want = !show ? [] : this.chapter ? SYSTEMS.filter(s => s.ch === this.chapter) : seen ? SYSTEMS : phone ? [] : KEY.map(k => byId[k]);
+    const rank = s => { const i = KEY.indexOf(s.id); return i < 0 ? 9 : i; }; if (seen) want = want.filter(s => seen.has(s.id)).sort((a, b) => rank(a) - rank(b)).slice(0, phone || z > 1.9 ? 5 : 8);
+    const R = this.R, list = [], put = (t, on) => { for (const e of [t.el, t.line, t.dot]) e.classList.toggle('on', on); if (!on) t.was = null; };
+    for (const s of SYSTEMS) { const t = this.el.tag[s.id], on = want.includes(s) && !!this.craft.asm[s.id]; if (on) list.push({ t, s, ...this.anchor(s), w: t.w || (t.w = t.el.offsetWidth) }); else put(t, false); }
+    if (phone) { for (const q of list) put(q.t, true); return this.badges(list); }
+    const near = this.section.classList.contains('is-close'), lo = R.x + (near ? 90 : 6), hi = this.w - this.gutter;
+    for (const side of [-1, 1]) {
+      let row = list.filter(q => (seen ? (q.y < R.y + R.h * .6 ? -1 : 1) : q.s.tag === 't' ? -1 : 1) === side), plan = null;
+      while (row.length && !(plan = this.plan(row, side, seen && side > 0 ? 1 : 2, lo, hi))) { // no room for all: leave out the least important one that makes the rest fit
+        const drop = [...row].sort((a, b) => rank(b.s) - rank(a.s)), out = drop.find(q => this.plan(row.filter(o => o !== q), side, 2, lo, hi)) || drop[0]; row = row.filter(q => q !== out); put(out.t, false); }
+      for (const q of row) { const { l, y, r, a } = plan.get(q); q.t.was = [r, a, plan.n]; q.t.el.style.transform = `translate(${l.toFixed(1)}px, ${y}px) translateY(-50%)`; q.t.line.setAttribute('d', `M${q.x.toFixed(1)} ${y - side * 17} V${q.y.toFixed(1)}`); q.t.dot.setAttribute('cx', q.x.toFixed(1)); q.t.dot.setAttribute('cy', q.y.toFixed(1)); put(q.t, true); }
     }
+  }
+  /** Places one row of names, or gives up (null). Every leader is vertical, no leader passes behind another plate, no plate lies on
+   *  another plate or on another dot. It keeps the last arrangement while that still works, then tries one row, then two. */
+  plan(row, side, most, lo, hi) {
+    if (!row.length) return new Map();
+    const STEP = 41, H = 17, R = this.R, edge = side < 0 ? R.y + 24 : R.y + R.h - 36, all = [...row].sort((a, b) => a.x - b.x), wayUp = (q, r, n) => edge - side * (n - r) * STEP;
+    const spot = (q, r, a, n) => { const l = clamp(q.x - [15, q.w - 15, q.w / 2][a], lo, hi - q.w), y = wayUp(q, r, n); return q.x > l + 3 && q.x < l + q.w - 3 && (y - q.y) * side > H + 10 ? { q, r, a, l, y } : null; };
+    const clash = (p, q) => p.r === q.r && p.l < q.l + q.q.w + 10 && q.l < p.l + p.q.w + 10 || [[p, q], [q, p]].some(([m, o]) => m.q.x > o.l - 6 && m.q.x < o.l + o.q.w + 6 && (o.y - m.q.y) * side > -H - 6 && (m.y - o.y) * side > 0 || Math.abs(m.q.y - o.y) < H + 6 && m.q.x > o.l - 6 && m.q.x < o.l + o.q.w + 6);
+    const out = (set, n) => { const m = new Map(set.map(p => [p.q, p])); m.n = n; return m; }, n0 = row[0].t.was?.[2];
+    if (n0 !== undefined && row.every(q => q.t.was && q.t.was[2] === n0)) { const set = row.map(q => spot(q, q.t.was[0], q.t.was[1], n0)); if (set.every(Boolean) && !set.some((p, i) => set.some((q, k) => k > i && clash(p, q)))) return out(set, n0); }
+    for (let n = 0; n < most; n++) {
+      let left = 4000; const set = [], go = i => { if (i < 0) return true; for (let r = 0; r <= n; r++) for (const a of [0, 1, 2]) { if (--left < 0) return false; const p = spot(all[i], r, a, n); if (!p || set.some(q => clash(p, q))) continue; set.push(p); if (go(i - 1)) return true; set.pop(); } return false; };
+      if (go(all.length - 1)) return out(set, n);
+    }
+    return null;
   }
   /** phones: round numbers, pushed apart until none covers another, tied to their part by a short line */
   badges(list) {
@@ -223,33 +245,39 @@ export class Anatomy {
   /* ---------------- interface ---------------- */
   dom() {
     const s = this.section, el = this.el = { stage: $('.anat__stage', s), tip: $('.anat__tip', s), card: $('.anat__card', s), intro: $('.anat__intro', s), foot: $('.anat__foot', s), bar: $('.anat__bar', s), step: $('.anat__step', s), tag: {} };
-    $('.anat__chapters', s).innerHTML = CHAPTERS.map(c => `<button data-ch="${c.id}"><b>${c.name}</b><span>${c.ask}</span></button>`).join('');
-    $('.anat__list', s).innerHTML = SYSTEMS.map(q => `<li><button data-sys="${q.id}" data-of="${q.ch}"><i>${String(q.no).padStart(2, '0')}</i>${q.name}</button></li>`).join('');
+    $('.anat__chapters', s).innerHTML = '<button class="anat__go" data-act="tour"><b>Tour</b></button>' + CHAPTERS.map(c => `<button data-ch="${c.id}"><b>${c.name}</b><span>${c.ask}</span></button>`).join('');
+    $('.anat__list', s).innerHTML = SYSTEMS.map(q => `<li><button data-sys="${q.id}" data-of="${q.ch}"><i>${two(q.no)}</i> <span>${q.plain}</span></button></li>`).join('');
     const tags = $('.anat__tags', s), svg = $('.anat__lines', s), NS = 'http://www.w3.org/2000/svg';
-    for (const q of SYSTEMS) { const b = document.createElement('button'); b.className = 'anat__tag'; b.dataset.sys = q.id; b.tabIndex = -1; b.innerHTML = `<i>${String(q.no).padStart(2, '0')}</i><b>${q.name}</b>`; tags.append(b); const line = document.createElementNS(NS, 'path'), dot = document.createElementNS(NS, 'circle'); dot.setAttribute('r', 3.5); svg.append(line, dot); el.tag[q.id] = { el: b, line, dot }; }
+    for (const q of SYSTEMS) { const b = document.createElement('button'); b.className = 'anat__tag'; b.dataset.sys = q.id; b.tabIndex = -1; b.innerHTML = `<i>${two(q.no)}</i> <b>${q.plain}</b>`; tags.append(b); const line = document.createElementNS(NS, 'path'), dot = document.createElementNS(NS, 'circle'); dot.setAttribute('r', 3.5); svg.append(line, dot); el.tag[q.id] = { el: b, line, dot }; }
+    // a number under the pointer, or reached with the keyboard, says its name and lights its system on the craft
+    const list = $('.anat__list', s), say = $('.anat__name', s), quiet = say.textContent, tell = e => { const b = e.target.closest?.('[data-sys]'), q = b && byId[b.dataset.sys]; say.textContent = q ? `${two(q.no)} ${q.plain}` : quiet; say.classList.toggle('on', !!q); this.light(q?.id); };
+    for (const k of ['pointerover', 'focusin']) list.addEventListener(k, tell); for (const k of ['pointerleave', 'focusout']) list.addEventListener(k, () => tell({ target: list }));
     s.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b || !s.contains(b)) return; const d = b.dataset; if (d.sys || d.ch || d.act) this.touch(); if (!this.built) return;
       if (d.sys) this.select(d.sys); else if (d.ch) this.pick(d.ch);
       else ({ open: () => this.open(), field: () => this.field(), tour: () => this.tour(!this.touring), in: () => { this.tour(false); this.zoomBy(1.5); }, out: () => { this.tour(false); this.zoomBy(1 / 1.5); }, fit: () => { this.tour(false); this.sel ? this.frame_(byId[this.sel]) : this.home(); this.ui(); }, prev: () => this.step(-1), next: () => this.step(1), back: () => { const was = this.sel, held = document.activeElement === b; this.whole(); if (held) $(`.anat__list [data-sys="${was}"]`, s)?.focus({ preventScroll: true }); } })[d.act]?.();
     });
   }
+  light(id) { if (this.flat || !this.built) return; const A = this.craft.asm[id]; A ? U.uHover.value.set(A.ids[0] - .5, A.ids[1] + .5) : U.uHover.value.set(-1, -1); this.dirty = Math.max(this.dirty, 1); }
   ui() {
     const s = this.section, c = this.craft, open = !!c?.isOpen, on = !!c?.field, q = byId[this.sel], ch = CHAPTERS.find(k => k.id === this.chapter); s.dataset.mode = q ? 'part' : ch ? 'chapter' : 'whole';
     s.querySelectorAll('[data-ch]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ch === this.chapter)); s.querySelectorAll('.anat__list [data-sys]').forEach(b => { b.setAttribute('aria-current', b.dataset.sys === this.sel); b.parentNode.classList.toggle('dim', !!this.chapter && b.dataset.of !== this.chapter && !q); });
-    const set = (a, t, p) => { const b = $(`[data-act="${a}"]`, s); $('span', b).textContent = t; b.setAttribute('aria-pressed', p); }; set('open', open ? 'Put it together' : 'Open it up', open); set('field', on ? 'Set it down' : 'Switch it on', on); set('tour', this.touring ? 'Stop the tour' : 'Guided tour', !!this.touring);
+    const set = (a, t) => { $(`.anat__bar [data-act="${a}"] span`, s).textContent = t; }; set('open', open ? 'Put it together' : 'Open it up'); set('field', on ? 'Set it down' : 'Switch it on'); set('tour', this.touring ? 'Stop the tour' : 'Guided tour');
     s.classList.toggle('is-close', !!q || this.goal.zoom > 1.05);
-    const key = q ? q.id : ch ? 'ch-' + ch.id : on ? 'on' : 'whole'; if (this.key !== key) {
+    if (ch && innerWidth <= 900) { const row = $('.anat__chapters', s), b = $(`[data-ch="${ch.id}"]`, row); row.scrollTo({ left: b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: REDUCED ? 'auto' : 'smooth' }); }
+    const key = q ? q.id : ch ? 'ch-' + ch.id : on ? 'on' : open && !this.flat ? 'open' : 'whole', tap = this.pointer.kind === 'touch' ? 'Tap' : 'Click'; if (this.key !== key) {
       this.key = key; const box = this.el.card, rows = f => `<dl>${f.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.replace('°', '<i>°</i>')}</dd></div>`).join('')}</dl>`;
-      box.innerHTML = q ? `<p class="anat__no">System ${String(q.no).padStart(2, '0')} <em>of ${SYSTEMS.length}</em></p><h3>${q.name}</h3><p class="anat__maker">${q.city} · ${q.land}${q.extra ? `<br>${q.extra}` : ''}</p><p>${q.text}</p>${rows(q.facts)}`
-        : ch ? `<h3>${ch.ask}</h3><p>${ch.text}</p>` : on ? `<h3>It is flying.</h3><p>The field has taken ${Math.round(M.MASS).toLocaleString('en-GB')} kg off the stands. Violet is the field, yellow the current, light blue the cold. A real one will not lift until the canopy is locked.</p><div class="anat__fly">${rows([['Hover height', `${M.SHIP.hoverNom.toFixed(2)} m`], ['Current, each coil', `${M.SHIP.iNom} kA`], ['Tru-Fly', '42,000 rpm']])}</div>` : `<p>The FX350 is held up by the track: four emitters under it push against magnets cast into every federal circuit, hard enough to keep 1,262 kg hovering at 1.2 metres. Open it to see the sixteen systems, from twelve nations, that do it.</p>`;
-      box.classList.remove('in'); void box.offsetWidth; box.classList.add('in');
+      box.innerHTML = q ? `<p class="anat__no">${two(q.no)} <em>of ${SYSTEMS.length}</em>${q.plain !== q.name ? ` · ${q.plain}` : ''}</p><h3>${q.name}</h3><p class="anat__maker">${q.city} · ${q.land}${q.extra ? `<br>${q.extra}` : ''}</p><p>${q.text}</p>${rows(q.facts)}`
+        : ch ? `<h3>${ch.ask}</h3><p>${ch.text}</p>` : on ? `<h3>It is flying.</h3><p>The field has taken ${Math.round(M.MASS).toLocaleString('en-GB')} kg off the stands. Violet is the field, yellow the current, light blue the cold. A real one will not lift until the canopy is locked.</p><div class="anat__fly">${rows([['Hover height', `${M.SHIP.hoverNom.toFixed(2)} m`], ['Current, each coil', `${M.SHIP.iNom} kA`], ['Tru-Fly', '42,000 rpm']])}</div>` : `<p>The FX350 is held up by the track: four emitters under it push against magnets cast into every federal circuit, hard enough to keep ${Math.round(M.MASS).toLocaleString('en-GB')} kg hovering at ${M.SHIP.hoverNom.toFixed(1)} metres.</p><p>${key === 'open' ? `Sixteen systems from twelve nations do it. ${tap} a part, a number or a question.` : this.flat ? 'Sixteen systems from twelve nations do it. Choose a number or a question.' : 'Open it to see the sixteen systems inside.'}</p>`;
+      box.classList.remove('in'); void box.offsetWidth; box.classList.add('in'); this.el.intro.scrollTop = 0;
     }
     dispatchEvent(new CustomEvent('feisar:hint', { detail: this.hint() })); this.dirty = Math.max(this.dirty, 2);
   }
-  hint() { if (this.flat) return ['↓', 'Pick a system · scroll to continue']; const touch = this.pointer.kind === 'touch', z = this.goal.zoom > 1.05; if (touch) return z ? ['✥', 'Drag to look around · pinch to zoom'] : ['◎', 'Tap a part · pinch to zoom · swipe up to go on']; return z ? ['✥', 'Drag to turn · right-drag to move · scroll out to leave'] : ['↕', this.below ? 'Scroll to move on · point at the craft to zoom' : 'Scroll up to zoom in · down to continue']; }
+  hint() { if (this.flat) return ['↓', 'Pick a system · scroll to continue']; const touch = this.pointer.kind === 'touch', z = this.goal.zoom > 1.05; if (touch) return z ? ['✥', 'Drag to look around · pinch to zoom'] : ['◎', 'Tap a part · pinch to zoom · swipe up to go on']; return this.sel || z ? ['✥', 'Drag to turn · Esc for the whole craft'] : ['↕', this.below ? 'Drag to turn · click a part · scroll to move on' : 'Drag to turn · click a part · scroll up to zoom']; }
 
   /* ---------------- input ---------------- */
   inputs() {
+    document.addEventListener('visibilitychange', () => this.pause());
     const st = this.el.stage, pts = new Map(); let down = null, pinch = null;
     const track = e => { Object.assign(this.pointer, { x: e.clientX, y: e.clientY, moved: true, kind: e.pointerType === 'mouse' || e.pointerType === 'pen' ? 'mouse' : 'touch' }); };
     st.addEventListener('pointermove', e => {
@@ -282,7 +310,8 @@ export class Anatomy {
     let zoomT = 0; this.section.addEventListener('wheel', e => {
       if (!this.built || this.flat || this.coast || innerWidth <= 900 && e.target.closest('.anat__intro')) return; const dy = e.deltaY * (e.deltaMode === 1 ? 18 : 1), t = performance.now(), going = t - zoomT < 320, fine = e.ctrlKey || e.metaKey;
       if (!fine && !going && !this.sel && this.goal.zoom <= 1.001 && (dy > 0 || this.below)) return;
-      e.preventDefault(); e.stopPropagation(); zoomT = t; this.touch(); this.tour(false); this.zoomBy(Math.exp(-dy * (fine ? .011 : .0019)), { x: e.clientX, y: e.clientY }); if (dy > 0 && this.sel && this.goal.zoom <= 1.001) this.whole();
+      e.preventDefault(); e.stopPropagation(); zoomT = t; this.touch(); this.tour(false);
+      const q = byId[this.sel]; if (q && !fine && dy > 0 && this.goal.zoom <= (this.craft.isOpen && q.openView || q.view)[2] * 1.02) return this.whole(); this.zoomBy(Math.exp(-dy * (fine ? .011 : .0019)), { x: e.clientX, y: e.clientY }); if (dy > 0 && this.sel && this.goal.zoom <= 1.001) this.whole();
     }, { passive: false });
     addEventListener('keydown', e => {
       if (!this.active || !this.built || e.target.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.cmd.open')) return;

@@ -59,7 +59,7 @@ function patch(m, { attrs = true, id = 0, inner = false } = {}) {
       outgoingLight = mix(outgoingLight, uPaper * .93, uFade * .8);
       #include <opaque_fragment>`)
       .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', '')
-      .replace('#include <dithering_fragment>', `${m.transparent ? 'gInfo = vec4(0.);' : 'gInfo = vec4(normalize(nonPerturbedNormal).xy, hashId(PART) + floor(uFade + .5), max(.02, vViewPosition.z - uDeep));'}`);
+      .replace('#include <dithering_fragment>', `${m.transparent ? 'gInfo = vec4(0.);' : 'gInfo = vec4(normalize(nonPerturbedNormal).xy, hashId(PART) + 2. * floor(uFade + .5), max(.02, vViewPosition.z - uDeep));'}`);
     sh.fragmentShader = f;
   };
   m.customProgramCacheKey = () => `anat-${attrs}-${m.transparent}-${inner}`;
@@ -72,22 +72,22 @@ export const texturedMaterial = (src, id) => patch(src, { attrs: false, id });
 
 /** the workshop floor: contact shadow, survey grid, and the track lattice that lights up under the emitters */
 export function floorMaterial() {
-  const m = new THREE.ShadowMaterial({ color: 0x0a2050, opacity: .3, transparent: true, depthWrite: false });
-  m.userData.spots = { value: [] };
+  const m = new THREE.ShadowMaterial({ color: 0x0a2050, opacity: .3, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  m.userData.spots = { value: [] }; m.userData.see = { value: 1 };
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uField: U.uField, uTime: U.uTime, uSpots: m.userData.spots });
+    Object.assign(sh.uniforms, { uField: U.uField, uTime: U.uTime, uSpots: m.userData.spots, uSee: m.userData.see });
     sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vW = (modelMatrix * vec4(position, 1.)).xyz;');
-    sh.fragmentShader = `layout(location = 1) out highp vec4 gInfo; varying vec3 vW; uniform float uField, uTime; uniform vec4 uSpots[4];
+    sh.fragmentShader = `layout(location = 1) out highp vec4 gInfo; varying vec3 vW; uniform float uField, uTime, uSee; uniform vec4 uSpots[4];
       float grid(vec2 p, float w) { vec2 d = fwidth(p), g = abs(fract(p - .5) - .5); return max(1. - smoothstep(d.x * w, d.x * (w + 1.), g.x), 1. - smoothstep(d.y * w, d.y * (w + 1.), g.y)); }\n` + sh.fragmentShader
       .replace(/gl_FragColor = vec4\( color, opacity \* \( 1\.0 - getShadowMask\(\) \) \);/, `
-        float sh = opacity * (1. - getShadowMask()); vec2 e = vec2(vW.x / 6.6, (vW.z - .85) / 7.6); float far = 1. - smoothstep(.45, 1., length(e));
+        float sh = gl_FrontFacing ? opacity * (1. - getShadowMask()) : 0.; vec2 e = vec2(vW.x / 6.6, (vW.z - .85) / 7.6); float far = 1. - smoothstep(.45, 1., length(e));
         float g = grid(vW.xz / 1.026, .4) * .26 + grid(vW.xz / .2565, .2) * .06; vec3 line = vec3(.03, .15, .45); float a = g * far * .8;
         float lit = 0.; for (int i = 0; i < 4; i++) { vec2 d = vW.xz - uSpots[i].xy; lit += exp(-dot(d, d) / (uSpots[i].z * uSpots[i].z)); }
         vec2 cell = fract(vW.xz / .2565) - .5; float tile = smoothstep(.5, .43, max(abs(cell.x), abs(cell.y))), wave = .7 + .3 * sin(vW.z * 12.25 - uTime * 7.);
         float glow = clamp(lit, 0., 1.) * uField * (.25 + .75 * tile) * wave;
         vec3 c = mix(line, vec3(0.), step(a, .0001)); a = a + sh * (1. - a); c = a > 0. ? (line * (g * far * .8) + color * sh * (1. - g * far * .8)) / a : color;
         c = mix(c, vec3(.42, .08, .95), clamp(glow * 1.6, 0., 1.)); a = max(a, glow * .9);
-        gl_FragColor = vec4(c, a);`)
+        gl_FragColor = vec4(c, a * uSee * (gl_FrontFacing ? 1. : .5));      // from below it is a pane of glass with the grid on it`)
       .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', 'gInfo = vec4(0.);');
   };
   return m;
@@ -139,9 +139,10 @@ void main() {
   float ao = mix(1., texture(tAO, vUv).r, uAoK);
   // ink: compare the pixel with its right, upper and diagonal neighbours
   vec4 r = texture(tInfo, vUv + vec2(uPx.x, 0.)), u = texture(tInfo, vUv + vec2(0., uPx.y)), d = texture(tInfo, vUv + uPx);
-  // an edge pixel is an average with the empty background: divide by its cover before reading whether the part is pale
+  // pale parts add 2 to their number. An edge pixel is an average with whatever is behind it, so divide by its cover first;
+  // shadow and glass add cover of their own, and 2 leaves room for that
   vec4 cover = max(vec4(col.a, texture(tColor, vUv + vec2(uPx.x, 0.)).a, texture(tColor, vUv + vec2(0., uPx.y)).a, texture(tColor, vUv + uPx).a), .05);
-  vec4 pale = floor(vec4(c.z, r.z, u.z, d.z) / cover + .02); float fade = max(max(pale.x, pale.y), max(pale.z, pale.w));
+  vec4 pale = step(1.03, vec4(c.z, r.z, u.z, d.z) / cover); float fade = max(max(pale.x, pale.y), max(pale.z, pale.w));
   float idd = max(abs(fract(c.z) - fract(d.z)), abs(fract(r.z) - fract(u.z)));
   float z = min(min(c.w < .01 ? 1e3 : c.w, r.w < .01 ? 1e3 : r.w), min(u.w < .01 ? 1e3 : u.w, d.w < .01 ? 1e3 : d.w));
   float j1 = abs(c.w - d.w), j2 = abs(r.w - u.w), jump = max(j1, j2);
@@ -196,6 +197,13 @@ export class Stage {
     // the studio light is a picture drawn on the graphics card: draw it again if the card was reset
     r.domElement.addEventListener('webglcontextrestored', () => setTimeout(() => { this.scene.environment = studio(r); this.key.shadow.map?.dispose(); this.key.shadow.map = null; this.onrestore?.(); }, 60));
   }
+  /** compile the shaders and send everything to the graphics card while another scene is on screen; nothing of it is shown */
+  async warm() {
+    const r = this.renderer, c = this.camera, d = new THREE.Vector3(1, .6, .8).setLength(26); c.position.copy(MIDDLE).add(d); c.lookAt(MIDDLE); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    const on = f => { this.begin(); r.setRenderTarget(this.rt); try { return f(); } finally { this.end(); } };
+    try { await Promise.race([on(() => r.compileAsync(this.scene, c)), new Promise(ok => setTimeout(ok, 8000))]); } catch { /* it compiles when it is drawn */ }
+    on(() => { r.shadowMap.needsUpdate = true; r.clear(); r.render(this.scene, c); for (const p of [this.ao, this.blur]) p.run(r, this.aoB); });
+  }
   /** give the big buffers back while another scene is on screen */
   rest() { this.rt.setSize(4, 4); this.aoA.setSize(4, 4); this.aoB.setSize(4, 4); }
   /** the renderer belongs to the site: take its settings, give them back */
@@ -205,6 +213,7 @@ export class Stage {
   setSize(w, h, dpr, line = 1) {
     this.line = line;
     this.w = w; this.h = h; this.dpr = dpr; const W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr));
+    const fine = this.tier === 'low' || dpr > 1.7 ? 2 : 4; if (this.rt.samples !== fine) { this.rt.samples = fine; this.rt.dispose(); }       // small pixels need fewer samples each
     this.renderer.setPixelRatio(1); this.renderer.setSize(W, H, false); this.rt.setSize(W, H);
     const hw = Math.max(2, W >> 1), hh = Math.max(2, H >> 1); this.aoA.setSize(hw, hh); this.aoB.setSize(hw, hh);
     this.ao.m.uniforms.uRes.value.set(hw, hh); this.W = W; this.H = H; this.camera.aspect = w / h;

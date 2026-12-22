@@ -55,12 +55,18 @@
 .anat__chapters button { display: grid; grid-template-columns: 92px 1fr; align-items: baseline; gap: 10px; padding: min(9px, .95vh) 0; border-top: 1px solid var(--line-2); text-align: left; transition: color .2s, padding .3s var(--ease); }
 .anat__chapters b { font: 400 13px/1.2 var(--f-display); text-transform: uppercase; }
 .anat__chapters span { font-size: 14.5px; line-height: 1.25; color: var(--ink-2); }
-.anat__chapters button:hover { color: var(--blue); padding-left: 6px; }
+@media (hover: hover) and (min-width: 901px) { .anat__chapters button:hover { color: var(--blue); padding-left: 6px; } }
 .anat__chapters [aria-pressed="true"] { color: var(--blue); padding-left: 12px; box-shadow: inset 3px 0 0 var(--yellow); }
 .anat__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
-.anat__list button { position: relative; width: 100%; height: 32px; overflow: hidden; background: rgba(255,255,255,.8); border: 1px solid var(--line-2); font-size: 0; transition: background .2s, color .2s; }
+.anat__name { margin: 0 0 7px; font: 500 12px/1.4 var(--f-mono); letter-spacing: .04em; color: var(--ink-2); }
+.anat__name.on { color: var(--blue); }
+.anatomy[data-mode="part"] .anat__name:not(.on) { visibility: hidden; }
+.anat__go { display: none !important; }
+.anat__list button { position: relative; width: 100%; height: 32px; overflow: hidden; background: rgba(255,255,255,.8); border: 1px solid var(--line-2); transition: background .2s, color .2s; }
+.anat__list span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .anat__list i { font: 400 11px/30px var(--f-display); }
-.anat__list button:hover, .anat__list [aria-current="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+.anat__list [aria-current="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+@media (hover: hover) and (min-width: 901px) { .anat__list button:hover { background: var(--blue); border-color: var(--blue); color: #fff; } }
 .anat__list li { transition: opacity .3s; } .anat__list .dim { opacity: .35; }
 
 /* controls */
@@ -78,13 +84,13 @@
 .anat__tip b { display: block; font: 600 14px/1.3 var(--f-body); }
 .anat__tip span { display: block; font-size: 13px; line-height: 1.35; color: #c8d3e8; }
 .anat__tip span:empty { display: none; }
-.anat__load { position: absolute; z-index: 1; left: 62%; top: 50%; width: 180px; height: 2px; margin-left: -90px; background: var(--line-2); transition: opacity .4s; }
+.anat__load { position: absolute; z-index: 1; left: 62%; top: 50%; width: 180px; height: 2px; margin-left: -90px; background: var(--line-2); transition: opacity .4s; pointer-events: none; }
 .anat__load::before { content: ""; position: absolute; inset: 0; background: var(--blue); transform: scaleX(var(--built, 0)); transform-origin: left; transition: transform .2s; }
 .is-built .anat__load, .no-3d .anat__load { opacity: 0; }
 .anat__still { display: none; height: auto; mask: linear-gradient(90deg, transparent, #000 5% 95%, transparent), linear-gradient(transparent, #000 14% 84%, transparent); mask-composite: intersect; }
-.anatomy.no-3d { background: #fdfdff; }
-.no-3d .anat__still { display: block; position: absolute; right: 0; top: 50%; width: 68%; transform: translateY(-50%); }
-.no-3d .anat__bar, .no-3d .anat__tags, .no-3d .anat__lines { display: none; }
+.anatomy.no-3d, .still .anatomy { background: #fdfdff; }
+:is(.no-3d, .still) .anat__still { display: block; position: absolute; right: 0; top: 50%; width: 68%; transform: translateY(-50%); }
+:is(.no-3d, .still) :is(.anat__bar, .anat__tags, .anat__lines, .anat__load) { display: none; }
 
 /* the craft can pass behind the site's hint: give it paper to stand on */
 @media (min-width: 901px) {
@@ -101,7 +107,10 @@
   /* the title below is fixed: an entrance that moves this block would carry it along */
   .anatomy .anat__intro { transform: none !important; }
   .scene.anatomy { --col: auto; } .anat__intro::before { display: none; }
-  .anat__intro { left: 0; right: 0; top: calc(112px + 40dvh); bottom: 76px; width: auto; padding: 12px var(--gutter) 18px; overflow-y: auto; background: linear-gradient(rgba(255,255,255,.0), rgba(255,255,255,.94) 26px); }
+  .anatomy { --pic: 40dvh; }
+  .anat__intro { left: 0; right: 0; top: calc(112px + var(--pic)); bottom: 76px; width: auto; padding: 6px var(--gutter) 0; overflow-y: auto; background: linear-gradient(rgba(255,255,255,.0), rgba(255,255,255,.94) 26px); }
+  /* the end of the sheet fades: there is more to read under it */
+  .anat__intro::after { content: ""; position: sticky; order: 9; flex: none; bottom: 0; height: 38px; background: linear-gradient(rgba(255,255,255,0), #fff 90%); pointer-events: none; }
   .anat__intro .section-num { display: none; }
   .scene.anatomy .h2 { position: fixed; top: 84px; left: var(--gutter); font-size: 23px; } .scene.anatomy .h2 br { display: none; }
   .anat__card { margin-top: 0; } .anat__card p { font-size: 15.5px; } .anat__fly { display: none; }
@@ -109,23 +118,30 @@
   .anat__step { position: absolute; z-index: 3; left: var(--gutter); bottom: 16px; margin: 0; gap: 6px; } .anat__step button { height: 44px; min-width: 48px; padding: 0 14px; background: #fff; }
   .anatomy[data-mode="part"] .anat__bar { display: none; }
   .coarse .anat__how { display: block; position: absolute; z-index: 3; top: 112px; left: var(--gutter); margin: 0; font-size: 14.5px; color: var(--ink-2); transition: opacity .4s; pointer-events: none; } .is-touched .anat__how, .no-3d .anat__how { opacity: 0; }
-  .anat__foot { margin-top: 8px; }
-  .anat__chapters { display: flex; gap: 6px; overflow-x: auto; margin: 0 calc(var(--gutter) * -1) 10px; padding: 0 var(--gutter); scrollbar-width: none; }
+  .anat__foot { display: contents; }
+  .anat__go { display: block !important; background: var(--yellow) !important; border-color: var(--yellow) !important; }
+  .anat__chapters { order: -1; display: flex; flex: none; gap: 6px; overflow-x: auto; margin: 0 calc(var(--gutter) * -1) 12px; padding: 0 var(--gutter); scrollbar-width: none; }
   .anatomy[data-mode="part"] .anat__chapters { display: none; }
   .anat__chapters button, .anat__chapters [aria-pressed="true"] { display: block; flex: none; height: 44px; padding: 0 16px; border: 1px solid var(--line-2); background: #fff; box-shadow: none; }
   .anat__chapters [aria-pressed="true"] { background: var(--blue); color: #fff; } .anat__chapters span { display: none; }
-  .anat__list button { height: 44px; } .anat__list i { line-height: 42px; }
+  .anat__name { display: none; }
+  .anat__list { grid-template-columns: 1fr 1fr; gap: 6px; } .anat__list button { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 10px; text-align: left; } .anat__list button:not([aria-current="true"]) { background: #fff; } .anat__list i { color: var(--blue); } .anat__list [aria-current="true"] i { color: var(--yellow); }
+  .anat__list span { position: static; width: auto; height: auto; clip-path: none; font: 600 14px/1.15 var(--f-body); white-space: normal; }
+  .anatomy[data-mode="chapter"] .anat__list .dim { display: none; }
   .scene.anatomy::after { content: ""; position: absolute; z-index: 2; inset: auto 0 0; height: 76px; background: #fff; border-top: 1px solid var(--line-2); }
   .anat__bar { left: var(--gutter); right: auto; bottom: 16px; gap: 6px; } .anat__bar button { height: 44px; padding: 0 12px; font-size: 13.5px; }
-  .anat__bar [data-act="tour"], .anat__zoom { display: none; }
+  .anat__zoom { display: none; }
   .anat__tag { width: 32px; height: 32px; padding: 0; justify-content: center; border: 2px solid #fff; border-radius: 50%; background: var(--blue); } .anat__tag b { display: none; } .anat__tag i { color: #fff; font-size: 11px; }
   .anat__tag::after { content: ""; position: absolute; inset: -8px; }
   .anat__load { left: 50%; top: 40%; }
-  .no-3d .anat__still { right: auto; left: 0; top: 118px; width: 100%; transform: none; }
+  :is(.no-3d, .still) .anat__still { right: auto; left: 0; top: 118px; width: 100%; transform: none; }
 }
-@media (min-width: 600px) and (max-width: 900px) and (orientation: portrait) { .anat__intro { top: calc(112px + 50dvh); } }
+@media (max-width: 599px) { .anat__bar [data-act="tour"] { display: none; } }
+@media (min-width: 600px) and (max-width: 900px) { .anat__go { display: none !important; } }
+@media (min-width: 600px) and (max-width: 900px) and (orientation: portrait) { .anatomy { --pic: 50dvh; } .anat__list { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 599px) and (max-height: 699px) and (orientation: portrait) { .anatomy { --pic: 30dvh; } .anat__card p { font-size: 14.5px; line-height: 1.5; } }
 @media (max-width: 900px) and (orientation: landscape) {
-  .anat__intro { right: auto; top: 0; bottom: 0; width: 44%; padding: 74px 20px 16px var(--gutter); background: linear-gradient(90deg, rgba(249,251,254,.97) 82%, rgba(249,251,254,0)); } .scene.anatomy .h2 { position: static; margin-bottom: 8px; font-size: 20px; } .anatomy[data-mode="part"] .h2 { display: none; }
+  .anat__intro { right: auto; top: 0; bottom: 0; width: 44%; padding: 74px 20px 0 var(--gutter); background: linear-gradient(90deg, rgba(249,251,254,.97) 82%, rgba(249,251,254,0)); } .scene.anatomy .h2 { position: static; order: -2; margin-bottom: 8px; font-size: 20px; } .anatomy[data-mode="part"] .h2 { display: none; }
   .anat__card p { font-size: 14.5px; line-height: 1.5; } .anat__bar, .anat__step { left: 46%; } .coarse .anat__how { left: 46%; top: 72px; } .scene.anatomy::after { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .anat__card.in > * { animation: none; } }

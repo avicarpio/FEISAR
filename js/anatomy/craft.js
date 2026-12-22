@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { Asm, PARTS } from './kit.js';
 import { partMaterial, U } from './stage.js';
-import { buildShell, PANELS } from './shell.js';
+import { buildShell, dashed, PANELS } from './shell.js';
 import { layDecals } from './decals.js';
 import { buildStand } from './parts/keel.js';
 import { buildPlumes } from './plume.js';
@@ -52,7 +52,7 @@ export class Craft {
     const by = layDecals(decals, n => n.mesh) || [];
     for (const [host, m] of by) for (const A of Object.values(this.asm)) if (host.parent === A.g || A.riders.includes(host.parent)) A.mats.push(m);
     this.panelMats = {}; for (const [id, p] of Object.entries(this.panel)) { this.panelMats[id] = []; p.g.traverse(o => { if (o.isMesh && !o.parent.userData.rider && !o.parent.parent?.userData.rider) this.panelMats[id].push(o.material); }); p.fade = { x: 0, v: 0 }; }
-    this.plumes = buildPlumes(); this.root.add(this.plumes);
+    this.plumes = buildPlumes(); this.root.add(this.plumes); this.ways = this.travel(); this.root.add(this.ways);
     this.moved = true;
   }
   /** take the skin off (or put it back), one panel after another */
@@ -72,6 +72,30 @@ export class Craft {
   /** jump to the end of every movement (leaving the scene) */
   snap() { for (const p of Object.values(this.panel)) { p.at = 0; if (p.s) p.s.want = p.target; } for (let i = 0; i < 240; i++) this.update(1 / 30, {}); }
   setField(on) { this.field = on; }
+  /** where a panel stands when it is `e` open: 0 on the craft, 1 at the end of its travel */
+  pose(p, e, o) {
+    const [x, y, z] = p.off || [0, 0, 0]; o.position.set(x * e, y * e, z * e); o.quaternion.identity();
+    if (p.rot) { const [ax, an, pv] = p.rot, v = new THREE.Vector3(...pv); o.quaternion.setFromAxisAngle(new THREE.Vector3(...ax), an * e); o.position.add(v).sub(v.clone().applyQuaternion(o.quaternion)); } return o;
+  }
+  /** middle of a panel at the end of its travel, wherever it is now */
+  centreOf(id, open) { const p = this.panel[id]; p.mid ??= (() => { p.g.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(p.g).getCenter(new THREE.Vector3()).applyMatrix4(p.g.matrixWorld.clone().invert()); })(); const o = this.pose(p, open ? 1 : 0, new THREE.Object3D()); o.updateMatrix(); return p.mid.clone().applyMatrix4(o.matrix); }
+  /** points on the outside of everything, open or shut, thinned out: what the camera has to keep in sight */
+  extent(open) {
+    const seen = new Set(), out = [], v = new THREE.Vector3(), C = .07; this.root.updateMatrixWorld(true);
+    const add = (g, M) => { const inv = g.matrixWorld.clone().invert(); g.traverse(m => { const P = m.isMesh && m.geometry.attributes.position; if (!P) return; const T = M.clone().multiply(inv).multiply(m.matrixWorld), step = 1 + (P.count / 4000 | 0); for (let i = 0; i < P.count; i += step) { v.fromBufferAttribute(P, i).applyMatrix4(T); const k = `${v.x / C | 0},${(v.y + 9) / C | 0},${(v.z + 9) / C | 0}`; if (!seen.has(k)) { seen.add(k); out.push(v.x, v.y, v.z); } } }); };
+    for (const p of Object.values(this.panel)) if (!p.hinge) { const o = this.pose(p, open ? 1 : 0, new THREE.Object3D()); o.updateMatrix(); add(p.g, o.matrix); }
+    if (open) for (const A of Object.values(this.asm)) if (!A.sys.panel) add(A.g, new THREE.Matrix4()); add(this.stand, new THREE.Matrix4());
+    return new Float32Array(out);
+  }
+  /** dashed lines from a panel back to where it was bolted on */
+  travel() {
+    const v = new THREE.Vector3(), ways = { sideR: [[0, 1, -.35], [0, -.55, 1], [0, -1, -.6]], nose: [[1, -.3, -3], [-1, -.3, -3], [0, 1, -3]] }, at = [];
+    for (const [id, dirs] of Object.entries(ways)) {
+      const p = this.panel[id], P = p.g.children[0].geometry.attributes.position, o = this.pose(p, 1, new THREE.Object3D()); o.updateMatrix();
+      for (const d of dirs) { let best = -99, q = null; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); const k = v.x * d[0] + v.y * d[1] + v.z * d[2]; if (k > best) { best = k; q = v.clone(); } } at.push(q, q.clone().applyMatrix4(o.matrix)); }
+    }
+    const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(at), dashed()); l.computeLineDistances(); l.renderOrder = 6; l.userData.noPick = true; return l;
+  }
   /** rams, gas springs and their clevises follow the panel they are bolted to */
   link() {
     const h = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Quaternion();
@@ -99,9 +123,9 @@ export class Craft {
         p.g.visible = e < .999; p.g.userData.phantom.material.opacity = .55 * Math.max(0, e * 2 - 1); continue;
       }
       if (p.g.userData.glass) p.g.userData.glass.opacity = .42 - .3 * e;      // against the sky the panes look dark: once open they must not hide the machine behind
-      p.g.position.set(p.off[0] * e, p.off[1] * e, p.off[2] * e);
-      if (p.rot) { const [ax, an, pv] = p.rot; p.g.quaternion.setFromAxisAngle(new THREE.Vector3(...ax), an * e); const v = new THREE.Vector3(...pv), w = v.clone().applyQuaternion(p.g.quaternion); p.g.position.add(v.sub(w)); }
+      this.pose(p, e, p.g);
     }
+    { const e = Math.min(this.panel.sideR.s.x, this.panel.nose.s.x), w = this.ways, k = Math.max(0, e * 3 - 2) * (1 - (this.back?.x || 0)); w.material.opacity = .6 * k; w.visible = k > .01; }
     if (geo) this.link();
     for (const [id, A] of Object.entries(this.asm)) {
       const on = this.selected === id, dim = this.selected ? (on ? 0 : 1) : this.kept ? (this.kept.includes(id) ? 0 : 1) : 0;
