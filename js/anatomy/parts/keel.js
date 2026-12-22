@@ -10,7 +10,7 @@ const AFT_ = [0, 0, -1];
 export function buildKeel(a, { env }) {
   // lowest line a part may reach at (x, z): 6 mm above the inside of the belly, wherever the pan steps up
   const above = (x, y, z, dz = .012) => { let m = -9; for (const k of [-dz, 0, dz]) { const b = env.span(x, y + .05, z + k)[0]; if (isFinite(b) && b > y - .06) m = Math.max(m, b); } return m + .006; };
-  const sec = z => env.section(z, { cy: cyOf(z), n: 144 }).map(([x, y]) => y < cyOf(z) - .05 ? [x, Math.max(y, above(x, y, z))] : [x, y]);
+  const secs = {}, sec = z => secs[z] ??= env.section(z, { cy: cyOf(z), n: 144 }).map(([x, y]) => y < cyOf(z) - .05 ? [x, Math.max(y, above(x, y, z))] : [x, y]);
   const dirAt = (z, deg, inset = .02) => { const cy = cyOf(z), s = sec(z); let b = s[0], bd = 9; for (const p of s) { const d = Math.abs(((Math.atan2(p[1] - cy, p[0]) / D - deg + 540) % 360) - 180); if (d < bd) { bd = d; b = p; } } const d = Math.hypot(b[0], b[1] - cy), k = (d - inset) / d; return V(b[0] * k, cy + (b[1] - cy) * k, z); };
   for (const [id, z] of FRAMES) {
     a.part(`Frame ${id}`, 'Carbon-ceramic ring cut to the inside of the skin; every panel bolts to one.');

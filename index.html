@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FEISAR | Strength in Unity · Unofficial Wipeout fan site</title>
-  <meta name="description" content="An unofficial Wipeout fan site that imagines FEISAR as a real European agency: launch the FX350 in 3D, take it apart, and meet the fleet, the pilots and the cities that build it, from 2048 to 2207.">
+  <meta name="description" content="Unofficial Wipeout fan site. Launch the FEISAR FX350 in 3D, take it apart piece by piece, and meet every craft and pilot from 2048 to 2207.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="FEISAR · unofficial fan site">
   <meta property="og:title" content="FEISAR | Strength in Unity">
@@ -55,7 +55,8 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="modulepreload" href="assets/vendor/three/three.module.min.js">
-  <link rel="preload" as="fetch" crossorigin href="assets/models/feisar_fx350.glb">
+  <link rel="preload" as="fetch" crossorigin href="assets/models/feisar_fx350-phone.glb" media="(pointer: coarse) and (max-width: 900px)">
+  <link rel="preload" as="fetch" crossorigin href="assets/models/feisar_fx350.glb" media="not all and (pointer: coarse) and (max-width: 900px)">
   <script type="importmap">
     { "imports": {
       "three": "./assets/vendor/three/three.module.min.js",
@@ -88,6 +89,7 @@
   <div class="cursor" id="cursor"><span></span></div>
   <div class="cursor-dot" id="cursorDot"></div>
 
+  <a href="#credits" class="edge mono" id="edge">Unofficial Wipeout fan site</a>
   <div class="progress" aria-hidden="true"><span id="progress"></span></div>
 
   <!-- ============ INTERFACE HUD (scene navigation) ============ -->
@@ -124,8 +126,8 @@
     <a href="#hero" class="nav__logo" aria-label="FEISAR home">
       <svg class="nav__mark" aria-hidden="true"><use href="#feisar-emblem"/></svg>
       <svg class="nav__word" aria-hidden="true"><use href="#feisar-word"/></svg>
-      <span class="nav__jp">EST. 2036</span>
     </a>
+    <a href="#credits" class="nav__fan mono">Fan site</a>
     <nav class="nav__links" id="navLinks" aria-label="Main">
       <a href="#federation">Federation</a>
       <a href="#fleet">Fleet</a>
@@ -136,7 +138,7 @@
     </nav>
     <div id="navAll" class="nav__all"></div>
     <button class="cmd-btn mono" id="cmdBtn" title="Search scenes and craft" aria-label="Search scenes and craft"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 4 4"/></svg><span>Search</span><kbd>/</kbd></button>
-    <a href="#acquire" class="btn btn--blue btn--sm nav__acquire magnetic"><span>Acquire<b> a craft</b></span><i class="chev">›</i></a>
+    <a href="#acquire" class="btn btn--blue btn--sm nav__acquire magnetic"><span>Order<b> a craft</b></span><i class="chev">›</i></a>
     <button class="nav__burger" id="burger" aria-label="Menu"><i></i><i></i></button>
   </header>
 
@@ -145,8 +147,6 @@
     <!-- ============ HERO (pinned 3D) ============ -->
     <section class="scene hero" id="hero" data-title="Launch" data-zone="hero">
       <div class="hero__stage">
-        <div class="hero__bg" aria-hidden="true"><div class="hero__bgtype"><span>FEISAR</span></div></div>
-
         <div class="hero__content" id="heroContent">
           <div class="hero__eyebrow reveal-line">
             <span class="tag">EST. 2036 · EUROPEAN FEDERATION</span>
@@ -157,20 +157,13 @@
             <span class="hero__row"><span class="split" data-split>IN</span> <em class="split" data-split>UNITY.</em></span>
           </h1>
           <p class="hero__lead reveal-line">
-            Anti-gravity racing craft from the European Federation. <span class="long">The best handling on the grid,
-            shields built to last, now offered to licensed teams.</span>
+            Raced in every league since 2048. The best handling on the grid. <span class="long">Now you can order one.</span>
           </p>
           <div class="hero__cta reveal-line">
             <a href="#fleet" class="btn btn--blue magnetic"><span><span class="long">Explore </span>the fleet</span><i class="chev">›</i></a>
             <a href="#anatomy" class="btn btn--line magnetic"><span>Look inside</span></a>
           </div>
         </div>
-
-        <!-- scroll-story callouts (positioned by 3D projection) -->
-        <div class="callout" data-callout="0"><i></i><div><b>Pilot cell</b><span>Tru-Fly core behind the seat · keeps it level</span></div></div>
-        <div class="callout" data-callout="1"><i></i><div><b>Thrust housing</b><span>Syrus thrust chambers · 78 kN</span></div></div>
-        <div class="callout" data-callout="2"><i></i><div><b>Wing pods</b><span>Barcelona and Stuttgart · air in, corners out</span></div></div>
-        <div class="callout" data-callout="3"><i></i><div><b>AG field emitters</b><span>Hold the craft 1.2 m above the track</span></div></div>
 
         <div class="hero__story" id="heroStory" aria-hidden="true">
           <div class="story" data-story="1"><span class="mono">Handling</span><h3>Corners are<br>where we win.</h3></div>
@@ -182,7 +175,7 @@
           <i></i><i></i><i></i>
           <b>Hold</b><span class="mono">to launch</span>
         </div>
-        <div class="hero__speed" id="heroSpeed" aria-hidden="true"><b id="roVel">0</b><span class="mono">km/h</span></div>
+        <div class="hero__speed" id="heroSpeed" aria-hidden="true"><span class="mono">km/h</span><b id="roVel">0</b></div>
       </div>
     </section>
 
@@ -191,12 +184,12 @@
       <div class="wrap federation__wrap">
         <div class="federation__text">
           <span class="section-num">The federation</span>
-          <h2 class="h2"><span class="scramble">Twelve cities.</span><br><span class="scramble hl">One craft.</span></h2>
-          <p class="reveal">Pierre Belmondo made the first anti-gravity flight in 2035. A year later Europe had its own agency, and the whole continent still builds every craft.</p>
+          <h2 class="h2"><span class="scramble">Twelve homes.</span><br><span class="scramble hl">One craft.</span></h2>
+          <p class="reveal">Our board could never agree on one headquarters. So we have twelve, and every one builds a part of the same craft.</p>
         </div>
         <div class="site reveal" id="site" role="group" aria-label="Headquarters">
           <div class="site__pic" id="sitePic" aria-hidden="true"></div>
-          <div class="site__txt" aria-live="polite">
+          <div class="site__txt" id="siteTxt">
             <span class="mono site__no" id="siteNo"></span>
             <b class="site__city" id="siteCity"></b>
             <span class="site__makes" id="siteMakes"></span>
@@ -234,16 +227,14 @@
       <div class="wrap">
         <div class="spec__head">
           <span class="section-num">Spec sheet</span>
-          <h2 class="h2"><span class="scramble">Technical</span> <span class="scramble hl">data.</span></h2>
+          <h2 class="h2"><span class="scramble">Born to</span> <span class="scramble hl">corner.</span></h2>
           <div class="spec__tabs" id="specTabs"></div>
         </div>
 
         <div class="spec__body">
           <div class="spec__left">
-            <div class="spec__viewer" id="specViewer" data-tilt-soft>
+            <div class="spec__viewer" id="specViewer">
               <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
-              <div class="spec__blueprint"></div>
-              <div class="spec__rings"><i></i><i></i><i></i></div>
               <div class="spec__img" id="specImg"></div>
               <div class="spec__scan"></div>
               <div class="spec__id mono"><span id="specCode">FX350</span><span id="specLeague">FX350 LEAGUE</span></div>
@@ -257,7 +248,7 @@
               </div>
               <div class="spec__total">
                 <div><div class="mono dim">Fictional list price</div><div class="price" id="specPrice">€ 0</div></div>
-                <a href="#acquire" class="btn btn--yellow magnetic" id="specCta"><span>Reserve this craft</span><i class="chev">›</i></a>
+                <a href="#acquire" class="btn btn--yellow magnetic" id="specCta"><span>Order this craft</span><i class="chev">›</i></a>
               </div>
             </div>
           </div>
@@ -288,7 +279,7 @@
       <div class="anat__intro">
         <span class="section-num">Anatomy · FX350</span>
         <h2 class="h2"><span class="scramble">How it</span><br> <span class="scramble hl">flies.</span></h2>
-        <div class="anat__card" aria-live="polite"><p>The FX350 is held up by the track: four emitters under it push against magnets cast into every federal circuit, hard enough to keep 1,262 kg hovering at 1.2 metres.</p></div>
+        <div class="anat__card" aria-live="polite"><p>The FX350 is held up by the track: four emitters under it push against magnets cast into every league circuit, hard enough to keep 1,262 kg hovering at 1.2 metres.</p></div>
         <div class="anat__foot">
           <div class="anat__step" role="group" aria-label="Systems"><button data-act="prev" aria-label="Previous system">←</button><button data-act="next" aria-label="Next system">→</button><button data-act="back">Whole craft</button></div>
           <div class="anat__chapters" role="group" aria-label="Questions"></div>
@@ -308,63 +299,37 @@
 
     <!-- ============ PILOTS ============ -->
     <section class="scene pilots" id="pilots" data-title="Pilots">
-      <div class="wrap">
-        <div class="section-head--split">
-          <div>
-            <span class="section-num">Federal pilot academy</span>
-            <h2 class="h2"><span class="scramble">Our</span> <span class="scramble hl">pilots.</span></h2>
-          </div>
-          <p class="reveal">FEISAR is famous for one thing above all: the pilots it brings through. Many of the sport's greatest names learned to fly in a blue-and-yellow cockpit.</p>
-        </div>
-        <div class="pilots__grid" id="pilotsGrid"></div>
+      <div class="pilots__head">
+        <span class="section-num">Pilots</span>
+        <h2 class="h2"><span class="scramble">Made</span><br> <span class="scramble hl">here.</span></h2>
+        <p class="reveal">Ask any champion what they flew first. Blue, yellow, white. Most of them left, and then spent years trying to beat us.</p>
       </div>
+      <div class="pilots__row" id="pilotsRow"></div>
     </section>
 
     <!-- ============ RESEARCH ============ -->
     <section class="scene research" id="research" data-title="Research">
-      <div class="wrap">
-        <div class="section-head--split">
-          <div>
-            <span class="section-num">Research &amp; investment</span>
-            <h2 class="h2"><span class="scramble">Every euro</span><br><span class="scramble hl">flies further.</span></h2>
-          </div>
-          <p class="reveal">Like Europe's great space agencies, FEISAR runs on what its member states put in, and gives it back as contracts, jobs and knowledge. Racing pays for research, and research wins races.</p>
-        </div>
-
-        <div class="counters">
-          <div class="counter reveal" style="--d:0"><b data-count="157" data-prefix="€" data-suffix="bn">0</b><span>Research investment, 2197 to 2207</span></div>
-          <div class="counter reveal" style="--d:1"><b data-count="4.2" data-decimals="1" data-prefix="×">0</b><span>Return per euro invested</span></div>
-          <div class="counter reveal" style="--d:2"><b data-count="49" data-suffix="%">0</b><span>Of all revenue goes into research</span></div>
-          <div class="counter reveal" style="--d:3"><b data-count="2418.6" data-decimals="2" data-prefix="€">0</b><span>One FSR.EU share. In 2036 it cost €96</span></div>
-        </div>
-
-        <div class="research__grid">
-          <div class="chart reveal">
-            <div class="chart__head"><span class="mono">Annual R&amp;D budget · € bn</span><span class="mono dim">2197 to 2207</span></div>
-            <div class="chart__plot">
-              <div class="chart__scale mono" aria-hidden="true"><span>24</span><span>18</span><span>12</span><span>6</span><span>0</span></div>
-              <div class="chart__bars" id="chartBars"></div>
-            </div>
-          </div>
-          <div class="directorates">
-            <a class="dir reveal" href="#anatomy" data-part="core" style="--d:0"><span class="dir__code mono">Tru-Fly™</span><div><h4>Stability core</h4><p>Enhanced stability core by First Engineer Thomas Debenham.</p></div><span class="dir__arrow" aria-hidden="true"></span></a>
-            <a class="dir reveal" href="#spec" data-cfg="7" style="--d:1"><span class="dir__code mono">RamJet</span><div><h4>1800 RamJet Special™</h4><p>The powerplant behind the championship-winning LS-59.</p></div><span class="dir__arrow" aria-hidden="true"></span></a>
-            <a class="dir reveal" href="#spec" data-cfg="7" style="--d:2"><span class="dir__code mono">Levitron</span><div><h4>V100 stabilisers</h4><p>Levitron Technology Corp. field stabilisation.</p></div><span class="dir__arrow" aria-hidden="true"></span></a>
-            <a class="dir reveal" href="#anatomy" data-part="emitters" style="--d:3"><span class="dir__code mono">Gal-Eng</span><div><h4>Galactic Engineering Corps</h4><p>Galactic engineer is FEISAR's highest licence. Only its holders may sign off a craft before it flies.</p></div><span class="dir__arrow" aria-hidden="true"></span></a>
-            <a class="dir reveal" href="#spec" data-cfg="7" style="--d:4"><span class="dir__code mono">Armacall</span><div><h4>Armacall VII</h4><p>Flight and weapons computer. It won with the LS-59 and still flies in the FX350.</p></div><span class="dir__arrow" aria-hidden="true"></span></a>
-          </div>
+      <div class="wrap research__text">
+        <span class="section-num">Research</span>
+        <h2 class="h2"><span class="scramble">Every euro</span><br><span class="scramble hl">flies further.</span></h2>
+        <p class="reveal">Racing pays for research: 49% of all revenue. Each euro comes back to Europe as 4.2. One share cost €96 in 2036. Today it costs €2,418.60.</p>
+        <div class="year reveal" id="year" style="--d:2">
+          <b class="year__no" id="yearNo">2197</b><span class="year__sum mono" id="yearSum"></span>
+          <p id="yearText"></p>
+          <a class="year__go" id="yearGo" href="#anatomy">See it in the craft</a>
         </div>
       </div>
+      <div class="stairs" id="stairs" role="group" aria-label="Research budget by year"></div>
     </section>
 
     <!-- ============ ACQUIRE ============ -->
-    <section class="scene acquire" id="acquire" data-title="Acquire">
-      <div class="acquire__stripes" data-depth="-.8" aria-hidden="true"></div>
+    <section class="scene acquire" id="acquire" data-title="Order">
+      <div class="acquire__stripes" aria-hidden="true"></div>
       <div class="wrap acquire__wrap">
         <div>
-          <span class="section-num">Acquisition</span>
+          <span class="section-num">Order</span>
           <h2 class="h2 h2--xl"><span class="scramble">Order</span><br><span class="scramble hl">your craft.</span></h2>
-          <p class="reveal">For licensed pilots, Venom class or above. Delivered from Västerås in 18 weeks.</p>
+          <p class="reveal">For licensed teams, Venom to Phantom. Built all over Europe, delivered from Västerås in 18 weeks.</p>
           <div class="acquire__craft reveal" id="acqCraft" style="--d:1" data-depth=".4"></div>
           <div class="acquire__tag reveal" style="--d:2"><b id="acqName"></b><span class="price" id="acqPrice"></span></div>
         </div>
@@ -375,13 +340,14 @@
             <label><span class="mono">Speed class</span><select name="league"><option>Venom</option><option>Flash</option><option selected>Rapier</option><option>Phantom</option></select></label>
           </div>
           <div class="form__row"><label><span class="mono">Craft</span><select name="craft" id="formCraft"></select></label></div>
-          <button class="btn btn--blue btn--block magnetic" type="submit"><span>Send request</span><i class="chev">›</i></button>
+          <button class="btn btn--blue btn--block magnetic" type="submit"><span>Order it</span><i class="chev">›</i></button>
           <p class="form__note mono">Fan simulation: nothing is sent anywhere.</p>
           <div class="form__ok" id="formOk">
             <svg viewBox="0 0 200 200" class="form__ok-ring"><g id="okRing"></g></svg>
-            <div class="mono">Request received</div>
+            <div class="mono">Join with us</div>
             <b id="formRef">FSR-0000</b>
-            <p>Welcome to the federation. A FEISAR liaison officer will contact your team.</p>
+            <p id="formSaid"></p>
+            <p class="form__fan">Fan simulation. Nothing was sent, nobody will call.</p>
           </div>
         </form>
       </div>
@@ -389,35 +355,26 @@
 
     <!-- ============ CREDITS / DISCLAIMER ============ -->
     <section class="scene footer" id="credits" data-title="Credits">
-    <div class="footer__marquee" aria-hidden="true"><div class="ticker__track" data-marquee="1.2"><span>FEISAR</span><span>STRENGTH IN UNITY</span><span>FEISAR</span><span>RACE FOR E-UNITY</span></div></div>
-    <div class="wrap footer__grid">
-      <div class="footer__brand">
-        <svg class="footer__mark" aria-hidden="true"><use href="#feisar-emblem"/></svg><svg class="footer__word" aria-hidden="true"><use href="#feisar-word"/></svg>
-        <p class="mono dim">Federal European Industrial Science and Research<br>Operational HQ 2207 · Västerås · European Federation</p>
+      <div class="footer__marquee" aria-hidden="true"><div class="ticker__track" data-marquee="1.2"><span>FEISAR</span><span>STRENGTH IN UNITY</span></div><div class="ticker__track ticker__track--2" data-marquee="-1.6"><span>FASTER. FITTER.</span><span>FEISAR</span></div></div>
+      <div class="wrap credits">
+        <div class="credits__lead">
+          <span class="section-num">Credits</span>
+          <h2 class="h2"><span class="scramble">Thank you</span><br><span class="scramble hl">for flying.</span></h2>
+          <a href="#hero" class="btn btn--yellow magnetic"><span>Launch again</span><i class="chev">›</i></a>
+        </div>
+        <div class="credits__block">
+          <h3 class="mono">Unofficial fan site</h3>
+          <p><strong>This is a non-commercial fan site with no connection to the owners of Wipeout.</strong> It is not affiliated with, sponsored or endorsed by Sony Interactive Entertainment, Psygnosis, SCE Studio Liverpool, The Designers Republic or any owner of the <em>Wipeout</em> franchise, nor by the European Union or the European Space Agency.</p>
+        </div>
+        <div class="credits__block">
+          <h3 class="mono">Made by others</h3>
+          <p>FEISAR, ship names, pilots, leagues, teams and ship imagery belong to their respective owners. Ship images and lore courtesy of the community at <a href="https://wipeout.fandom.com/wiki/FEISAR" target="_blank" rel="noopener">Wipeout Central (Fandom)</a>. 3D craft: based on <a href="https://sketchfab.com/3d-models/wipeout-feisar-74e42e2192384cccbada8486b1f0703b" target="_blank" rel="noopener">"WipeOut - Feisar"</a> by <a href="https://sketchfab.com/nobbyt76" target="_blank" rel="noopener">Nobby76</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; textures upscaled and re-graded for this site.</p>
+        </div>
+        <div class="credits__block">
+          <h3 class="mono">Invented here</h3>
+          <p>Prices, shares, investment figures, engineering data, what each city builds and the forms are fiction. Nothing is for sale, and what you type in a form stays in your browser. One small typeface is loaded from Google Fonts.</p>
+        </div>
       </div>
-      <div class="footer__cols">
-        <div><h5 class="mono">Fleet</h5><a href="#fleet" data-ship="0">AGRC 2048</a><a href="#fleet" data-ship="4">F3600 to F9000</a><a href="#fleet" data-ship="8">FX300 to FX400</a></div>
-        <div><h5 class="mono">FX350</h5><a href="#spec">Spec sheet</a><a href="#anatomy">Anatomy</a><a href="#acquire">Order one</a></div>
-        <div><h5 class="mono">Agency</h5><a href="#federation">Federation</a><a href="#pilots">Pilots</a><a href="#research">Research</a></div>
-      </div>
-    </div>
-
-    <div class="wrap disclaimer">
-      <div class="disclaimer__tag mono">Unofficial fan site</div>
-      <p>
-        <strong>This is a non-commercial fan site with no connection to the owners of Wipeout.</strong>
-        It is not affiliated with, sponsored or endorsed by Sony Interactive Entertainment, Psygnosis, SCE Studio Liverpool,
-        The Designers Republic or any owner of the <em>Wipeout</em> franchise, nor by the European Union or the European Space Agency.
-        FEISAR, ship names, pilots, leagues, teams and ship imagery belong to their respective owners.
-      </p>
-      <p class="dim">
-        Prices, shares, investment figures, engineering data, headquarters roles, the makers named by city and the forms are fiction: nothing is for sale, and what you type in a form stays in your browser. One small typeface is loaded from Google Fonts.
-        Ship images and lore courtesy of the community at <a href="https://wipeout.fandom.com/wiki/FEISAR" target="_blank" rel="noopener">Wipeout Central (Fandom)</a>.
-        3D craft: based on <a href="https://sketchfab.com/3d-models/wipeout-feisar-74e42e2192384cccbada8486b1f0703b" target="_blank" rel="noopener">"WipeOut - Feisar"</a>
-        by <a href="https://sketchfab.com/nobbyt76" target="_blank" rel="noopener">Nobby76</a>, licensed under
-        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; textures upscaled and re-graded for this site.
-      </p>
-    </div>
     </section>
   </main>
 

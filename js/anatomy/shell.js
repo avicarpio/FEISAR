@@ -87,7 +87,7 @@ export class Envelope {
     return out;
   }
   /** height of the lowest skin above and the highest skin below a point */
-  span(x, y, z) { let lo = -Infinity, hi = Infinity; const t = this.t; for (let k = 0; k < t.length; k += 9) { const [ax, ay, az, bx, by, bz, cx, cy, cz] = t.subarray(k, k + 9), d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue; const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d; if (u < 0 || v < 0 || u + v > 1) continue; const h = u * ay + v * by + (1 - u - v) * cy; h >= y ? hi = Math.min(hi, h) : lo = Math.max(lo, h); } return [lo, hi]; }
+  span(x, y, z) { let lo = -Infinity, hi = Infinity; const t = this.t; for (let k = 0; k < t.length; k += 9) { const ax = t[k], ay = t[k + 1], az = t[k + 2], bx = t[k + 3], by = t[k + 4], bz = t[k + 5], cx = t[k + 6], cy = t[k + 7], cz = t[k + 8], d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue; const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d; if (u < 0 || v < 0 || u + v > 1) continue; const h = u * ay + v * by + (1 - u - v) * cy; h >= y ? hi = Math.min(hi, h) : lo = Math.max(lo, h); } return [lo, hi]; }
 }
 
 /* ---------------- build ---------------- */

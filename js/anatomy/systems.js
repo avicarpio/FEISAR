@@ -2,8 +2,8 @@
    FEISAR anatomy — the sixteen systems: what they are called, who makes them, what they do
    ========================================================== */
 import * as M from './model.js';
-// each file of parts is optional: a system whose model fails to load is left out, the rest still opens
-const part = f => import(`./parts/${f}.js`).catch(e => { console.warn(`anatomy: parts/${f}.js`, e.message); return {}; });
+// a file that fails to load gets one more try; if it fails again the whole scene falls back (boot.js)
+const part = f => import(`./parts/${f}.js`).catch(() => new Promise(ok => setTimeout(ok, 900)).then(() => import(`./parts/${f}.js?again`)));
 const [{ buildKeel }, { buildThrust }, { buildSensors, buildTrim }, { buildCell, buildCanopy }, { buildArmacall, buildOutriggers, buildShield }, { buildEmitters, buildBank }, { buildCore, buildThermal }, { buildIntake }, { buildPods }, { buildHarness }] =
   await Promise.all(['keel', 'thrust', 'nose', 'cell', 'control', 'lift', 'core', 'air', 'pods', 'harness'].map(part));
 
@@ -11,7 +11,7 @@ const n = (v, d = 0) => v.toLocaleString('en-GB', { minimumFractionDigits: d, ma
 
 /** the story in five questions; choosing one lights the systems that answer it */
 export const CHAPTERS = [
-  { id: 'lift', name: 'Lift', ask: 'What holds it up?', text: 'The track does. Four emitters push against magnets cast into every federal circuit: two in the keel, each a row of six coils, and one round coil in each wing. Pilots call it anti-gravity. It is magnets pushing on magnets.' },
+  { id: 'lift', name: 'Lift', ask: 'What holds it up?', text: 'The track does. Four emitters push against magnets cast into every league circuit: two in the keel, each a row of six coils, and one round coil in each wing. Pilots call it anti-gravity. Engineers call it magnets, and the pilots do not listen.' },
   { id: 'balance', name: 'Balance', ask: 'Why doesn’t it tip over?', text: 'A wheel behind the seat spins 700 times a second and refuses to tilt. At the same time a computer adjusts the lift 4,000 times a second.' },
   { id: 'thrust', name: 'Thrust', ask: 'What drives it?', text: 'Air comes in behind the cockpit, magnets squeeze it, hydrogen and boron fuse and heat it to plasma, and it leaves by the tail at 9.6 kilometres a second.' },
   { id: 'survive', name: 'Survive', ask: 'What keeps the pilot alive?', text: 'A sealed cell inside a shell built to break around it, under glass that takes a hit, wrapped in a shield that takes the blow first.' },

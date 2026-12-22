@@ -59,7 +59,7 @@ export class Craft {
   setOpen(on) {
     if (this.isOpen === on) return; this.isOpen = on;
     const order = Object.keys(PANELS).filter(id => this.panel[id] && moves(PANELS[id])); if (!on) order.reverse();
-    order.forEach((id, i) => { const p = this.panel[id]; p.at = this.clock + i * .13; p.target = on ? 1 : 0; });
+    order.forEach((id, i) => { const p = this.panel[id]; p.at = this.clock + i * (on ? .3 : .12); p.target = on ? 1 : 0; });
   }
   select(id) { this.selected = this.asm[id] ? id : null; }
   /** keep these systems in full colour and let the rest pale (null: everything) */
@@ -114,7 +114,7 @@ export class Craft {
     if (calm) dt = .05;
     for (const [id, p] of Object.entries(this.panel)) {
       const want = this.clock >= p.at || calm ? p.target : p.s.want ?? 0; p.s.want = want; if (p.target !== want) moving = true;
-      const n = calm ? 60 : 1; for (let i = 0; i < n; i++) if (ease(p.s, want, dt, 4.4)) { moving = geo = true; } if (calm && geo) moving = false;
+      const n = calm ? 60 : 1; for (let i = 0; i < n; i++) if (ease(p.s, want, dt, p.target ? 3.4 : 4.4)) { moving = geo = true; } if (calm && geo) moving = false;
       const e = p.s.x;
       if (p.hinge) { const a = (this.brake?.x || 0) * .96; if (a !== p.a) { p.a = a; p.g.quaternion.setFromAxisAngle(new THREE.Vector3(...p.hinge[0]).normalize(), (id === 'brakeR' ? 1 : -1) * a); geo = true; } continue; }
       if (p.phantom) {                                      // swept off nose to tail, leaving its outline
@@ -145,7 +145,7 @@ export class Craft {
     for (const m of this.shell.fieldGlow) { m.emissiveIntensity = .9 * this.f.x; m.opacity = this.f.x; }
     U.uField.value = this.f.x; U.uThrust.value = this.th.x; U.uFly.value = this.fly.x; U.uTime.value = this.clock;
     const live = this.f.x + this.fly.x > .002;
-    const was = this.rise; this.root.position.y = this.rise = HOVER * Math.min(1, Math.max(0, (this.f.x - .35) / .65));
+    const was = this.rise; { const up = Math.min(1, Math.max(0, (this.f.x - .35) / .65)), sway = calm || !this.sways ? 0 : up; this.root.position.y = this.rise = HOVER * up + Math.sin(this.clock * 1.7) * .012 * sway; this.root.rotation.z = Math.sin(this.clock * .9) * .006 * sway; }
     this.plumes.visible = this.th.x > .02; if (this.rise !== was) geo = true;
     if (live) {
       moving = true; const v = { fly: this.fly.x, gimbal: 1, fan: this.th.x + this.f.x * .15, pump: this.f.x };

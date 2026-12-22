@@ -17,10 +17,9 @@
     const [i, f] = Math.abs(n).toFixed(d).split('.');
     return (n < 0 ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? '.' + f : '');
   };
-  const initials = name => { const w = name.split(' ').filter(x => /^[A-Z]/.test(x)); return (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };
   // list prices in 2207 euros: shown in millions
   const euro = n => '<small class="cur">€</small>' + fmt(n / 1e6, 1) + '<small class="cur"> M</small>';
-  const { SHIPS, HQS, PILOTS } = window.FEISAR;
+  const { SHIPS, HQS, LEFT, PILOTS, YEARS } = window.FEISAR;
 
   /* ---------------------------------------------------------
      STAR RINGS
@@ -57,7 +56,7 @@
       '> FEISAR // FEDERAL BUILD 2207',
       '> OPERATIONAL HQ ............ VÄSTERÅS',
       '> TRU-FLY™ STABILITY CORE ... ONLINE',
-      '> SYRUS THRUST CHAMBERS ..... 98.2%',
+      '> SYRUS THRUST CHAMBERS ..... READY',
       '> MEMBER STATE NODES ........ 12/12',
       '> AG-FIELD STABILITY ........ 99.997%',
       '> STRENGTH IN UNITY.',
@@ -89,7 +88,7 @@
     }, true);
     const step = now => {
       const p = clamp((now - t0) / dur, 0, 1), timeE = 1 - Math.pow(1 - p, 2.2);
-      if (!modelReady && (now - heard > 12000 || now - t0 > 40000)) { modelReady = true; modelP = 1; document.body.classList.add('still'); }
+      if (!modelReady && (now - heard > 8000 || now - t0 > 15000)) { modelReady = true; modelP = 1; document.body.classList.add('still'); }
       const target = REDUCED ? 1 : Math.min(timeE, .12 + .88 * modelP);
       shownE = lerp(shownE, target, 1 - Math.pow(.00001, Math.min(1, (now - prev) / 1000))); prev = now;
       if (target >= 1 && shownE > .99) shownE = 1;
@@ -109,7 +108,7 @@
   // Decode effect without jitter: every character keeps its real glyph in the layout (made invisible while
   // decoding) and the random glyph is painted on top of that fixed slot, so the line width never changes.
   // Glyphs tick every ~55 ms instead of every frame.
-  const GLYPHS = 'ABCDEFGHJKLMNPRSTUVXYZ0123456789#/<>+';
+  const WIDE = 'ABCDEFGHKLNPRSTUVXYZ023456789#', NARROW = '1J/<>+';
   function splitChars(el, each) {
     const text = el.textContent, words = text.split(' ');
     // screen readers get the whole text once; the letters are only a picture of it
@@ -127,7 +126,9 @@
     const chs = $$('.ch', el);
     cancelAnimationFrame(el._dec);
     if (REDUCED) { chs.forEach(c => c.classList.remove('dec')); return; }
-    chs.forEach(c => { c.classList.add('dec'); c.dataset.g = GLYPHS[(Math.random() * GLYPHS.length) | 0]; });
+    // a wide letter in a narrow place would lie over its neighbours, so every place gets glyphs of its own kind
+    const size = parseFloat(getComputedStyle(el).fontSize), sets = chs.map(c => c.offsetWidth < size * .66 ? NARROW : WIDE), any = k => sets[k][(Math.random() * sets[k].length) | 0];
+    chs.forEach((c, k) => { c.classList.add('dec'); c.dataset.g = any(k); });
     const t0 = performance.now() + delay;
     let lastTick = 0;
     const step = now => {
@@ -139,7 +140,7 @@
         const local = now - t0 - k * per;
         if (local > cycles * 55) { c.classList.remove('dec'); return; }
         left++;
-        if (tick && local > -per * 2) c.dataset.g = GLYPHS[(Math.random() * GLYPHS.length) | 0];
+        if (tick && local > -per * 2) c.dataset.g = any(k);
       });
       if (left) el._dec = requestAnimationFrame(step);
     };
@@ -155,8 +156,17 @@
   /* ---------------------------------------------------------
      FLEET CARDS
      --------------------------------------------------------- */
-  // a picture that is too small to be enlarged is shown at about its own size, as a print from the archive
-  const picture = (s, attr = '') => { const img = `<img src="${s.img}" alt="${s.name}" draggable="false" ${attr}>`; return s.small ? `<figure class="archive" style="--w:${s.small}px">${img}<figcaption class="mono">Archive · ${s.year}</figcaption></figure>` : img; };
+  // craft of which only small pictures exist are printed as dots, in the colour of the text around them
+  // later: the file is asked for once the site has opened (wake), so the first scene never waits for it
+  const picture = (s, later) => s.dots
+    ? `<span class="print" role="img" aria-label="${s.name}, a print from the archive" ${later ? `data-mask="${s.img}"` : `style="${maskOf(s.img)}"`}></span>`
+    : `<img ${later ? 'data-src' : 'src'}="${s.img}" alt="${s.name}" draggable="false" decoding="async">`;
+  const maskOf = url => `-webkit-mask-image:url(${url});mask-image:url(${url})`;
+  const wake = root => {
+    $$('img[data-src]', root).forEach(im => { im.src = im.dataset.src; im.removeAttribute('data-src'); });
+    $$('[data-mask]', root).forEach(el => { el.style.cssText += ';' + maskOf(el.dataset.mask); el.removeAttribute('data-mask'); });
+  };
+  addEventListener('feisar:start', () => (window.requestIdleCallback || (f => setTimeout(f, 600)))(() => { wake(document); $$('#fleetTrack img').forEach(im => im.decode().catch(() => {})); }, { timeout: 2500 }));
   const statsHTML = (st, zero) => st.map(([k, v, max]) =>
     `<div class="stat${v > max ? ' over' : ''}"><span>${k}</span><div class="stat__bar"><i style="--v:${zero ? 0 : Math.min(v / max, 1)}"></i></div><b>${zero ? '—' : `${v}/${max}`}</b></div>`).join('');
 
@@ -170,10 +180,11 @@
             <span class="ship-card__league mono">${s.league}</span>
             <span class="ship-card__year">${s.year}</span>
           </div>
-          <div class="ship-card__art">
+          <div class="ship-card__art${s.dots ? ' ship-card__art--print' : ''}">
+            ${s.dots ? `<span class="ship-card__archive mono">Archive · ${s.year}</span>` : ''}
             ${s.champion ? '<span class="badge mono">★ 2164 champion</span>' : ''}
             ${s.price === null ? '<span class="badge mono">Prototype</span>' : ''}
-            ${picture(s, 'decoding="async" fetchpriority="low"')}
+            ${picture(s, true)}
           </div>
           <div class="ship-card__code">${s.code} · ${s.cls}</div>
           <h3 class="ship-card__name">${s.name}</h3>
@@ -206,6 +217,9 @@
      SPEC SHEET
      --------------------------------------------------------- */
   const spec = (() => {
+    // a plan as an engineer draws it: from above, from the side and from the front, all to one scale
+    const view = (name, alt, ...dims) => `<figure class="plan__view plan__view--${name}"><img src="assets/ships/fx350-${name}.webp" alt="${alt}" draggable="false">${dims.map(([k, v]) => `<i class="meas meas--${k}"><b>${v}</b></i>`).join('')}</figure>`;
+    const plan = ([long, wide, high]) => `<div class="plan">${view('top', 'FX350 from above', ['x', long])}${view('side', 'From the side', ['y', high])}${view('front', 'From the front', ['x', wide])}</div>`;
     const tabs = $('#specTabs'), imgBox = $('#specImg');
     let cur = -1, shownPrice = 0, tween = 0;
     const showTab = () => { const b = $('.spec__tab.on', tabs); if (b && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = b.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - b.offsetWidth) / 2; };   // on a phone the row of tabs scrolls
@@ -228,7 +242,7 @@
       const s = SHIPS[i], box = $('#acqCraft');
       $('#formCraft').value = i;
       [...box.children].forEach(old => { old.classList.add('leave'); setTimeout(() => old.remove(), 500); });
-      const shot = document.createElement('div'); shot.className = 'shot enter'; shot.innerHTML = picture(s); box.append(shot);
+      const shot = document.createElement('div'); shot.className = 'shot enter'; shot.innerHTML = s.size ? '<img src="assets/ships/fx350-rear.webp" alt="FX350 from behind" draggable="false">' : picture(s); box.append(shot);
       $('#acqName').textContent = s.name; $('#acqPrice').innerHTML = s.price ? euro(s.price) : 'On request';
     };
     $('#formCraft').addEventListener('change', e => set(+e.target.value));
@@ -239,7 +253,7 @@
       $$('.spec__tab', tabs).forEach(b => { const on = +b.dataset.s === i; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
       showTab();
       [...imgBox.children].forEach(old => { old.classList.remove('enter'); old.classList.add('leave'); setTimeout(() => old.remove(), 600); });
-      const shot = document.createElement('div'); shot.className = 'shot enter'; shot.innerHTML = picture(s); imgBox.append(shot);
+      const shot = document.createElement('div'); shot.className = 'shot enter'; shot.innerHTML = s.size ? plan(s.size) : picture(s); imgBox.append(shot);
       scrambleTo($('#specName'), s.name.toUpperCase());
       scrambleTo($('#specCode'), s.code);
       $('#specLeague').textContent = s.cls;
@@ -255,7 +269,7 @@
         });
       }));
       $('#specTech').innerHTML = s.tech.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
-      $('#specPilots').innerHTML = s.pilots.map(p => `<span class="chip"><i>${initials(p)}</i>${p}</span>`).join('');
+      $('#specPilots').innerHTML = s.pilots.map(p => `<span class="chip">${p}</span>`).join('');
       if (s.price) tweenPrice(s.price); else { tween++; $('#specPrice').textContent = 'On request'; shownPrice = 0; }
       order(i);
       dispatchEvent(new Event('feisar:craft'));                 // the sheet may have another height now: the scene is fitted again
@@ -263,54 +277,104 @@
     tabs.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) set(+b.dataset.s); });
     set(SHIPS.findIndex(s => s.id === 'fx350'));
 
-    const viewer = $('#specViewer');
-    if (FINE) {
-      viewer.addEventListener('pointermove', e => {
-        const r = viewer.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
-        imgBox.style.transform = `translate(${x * 18}px, ${y * 12}px)`;
-      });
-      viewer.addEventListener('pointerleave', () => { imgBox.style.transform = ''; });
-    }
     return { set, step: d => set((cur + d + SHIPS.length) % SHIPS.length) };
   })();
 
-  /* ---------------------------------------------------------
-     PILOTS
-     --------------------------------------------------------- */
-  const CODE39 = { 0: 'nnnwwnwnn', 1: 'wnnwnnnnw', 2: 'nnwwnnnnw', 3: 'wnwwnnnnn', 4: 'nnnwwnnnw', 5: 'wnnwwnnnn', 6: 'nnwwwnnnn', 7: 'nnnwnnwnw', 8: 'wnnwnnwnn', 9: 'nnwwnnwnn', '*': 'nwnnwnwnn' };
-  const barcode = no => {                                       // a real Code 39 of the pilot's own number
-    let x = 0, bars = '';
-    for (const c of `*${no}*`) { [...CODE39[c]].forEach((w, k) => { const n = w === 'w' ? 3 : 1; if (k % 2 === 0) bars += `M${x} 0h${n}v10h-${n}z`; x += n; }); x++; }
-    return `<svg class="pilot__bar" viewBox="0 0 ${x - 1} 10" preserveAspectRatio="none" aria-hidden="true"><path d="${bars}"/></svg>`;
+  /* a row of things shown one after another until the visitor takes over: pilots, years */
+  const tour = (sec, show, { first, next, every }) => {
+    let timer = 0;
+    const stop = () => { clearInterval(timer); timer = 0; };
+    sec.addEventListener('scene:enter', () => {
+      stop(); show(first);
+      if (!REDUCED) timer = setInterval(() => { if (document.hidden) return; const n = next(); if (n == null) stop(); else show(n); }, every);
+    });
+    sec.addEventListener('scene:leave', stop);
+    return { stop, pick: i => { stop(); show(i); } };
   };
-  const helmet = ([shell, stripe, edge]) => `<svg class="pilot__helmet" viewBox="0 0 64 60" aria-hidden="true">
-    <path fill="${shell}" d="M5 34C5 15 17 4 34 4s26 12 26 27c0 7-2 11-8 12H40l-5 11H18C9 54 5 45 5 34Z"/>
-    <path fill="${stripe}" d="M9 21C13 10 22 4 34 4c4 0 8 .7 11 2-14 1-25 7-31 20-3 7-3 15-1 24-5-4-8-10-8-16 0-5 1-9 4-13Z"/>
-    <path fill="${edge}" d="M13 47h25l-3 7H18c-2 0-4-3-5-7Z"/>
-    <path fill="#111a2e" d="M37 18h19c3 4 4 9 4 13 0 5-2 8-6 8H38c-6 0-9-4-9-10s3-11 8-11Z"/>
-    <path fill="#fff" opacity=".32" d="M39 21h10l-6 14h-5c-4 0-6-3-6-7s3-7 7-7Z"/></svg>`;
-  $('#pilotsGrid').innerHTML = PILOTS.map((p, i) => {
-    const no = String(i + 1).padStart(3, '0'), craft = SHIPS.find(s => s.id === p.ship);
-    return `
-    <article class="pilot reveal${p.gold ? ' gold' : ''}" style="--d:${i % 3}">
-      <div class="pilot__top">${helmet(p.helmet)}
-        <div class="pilot__league mono">${p.league}<span>${p.years}</span></div>
-      </div>
-      <img class="pilot__craft" src="${craft.img}" alt="${craft.name}" decoding="async" fetchpriority="low" draggable="false"${craft.small ? ` style="max-width:${craft.small * .6}px"` : ''}>
-      <h4>${p.name}</h4>
-      <p>${p.note}</p>
-      <div class="pilot__result">${p.result}</div>
-      <div class="pilot__code">${barcode(no)}<span class="mono">FSR-PIL-${no}</span></div>
-    </article>`; }).join('');
 
   /* ---------------------------------------------------------
-     CHART
+     PILOTS — six slabs in the colours of the craft they flew; one is open
      --------------------------------------------------------- */
   (() => {
-    const data = [9.4, 10.1, 10.8, 11.6, 12.9, 13.8, 15.1, 16.4, 17.2, 18.7, 21.3];
-    $('#chartBars').innerHTML = data.map((v, i) =>
-      `<div class="chart__bar" style="--i:${i};--h:${v / 24 * 100}%"><i></i><em>€${v}bn</em><span>${String((2197 + i) % 100).padStart(2, '0')}</span></div>`).join('');
+    const sec = $('#pilots'), row = $('#pilotsRow');
+    // black or white on a colour, whichever reads better
+    const inkOn = hex => { const [r, g, b] = [1, 3, 5].map(k => { const v = parseInt(hex.slice(k, k + 2), 16) / 255; return v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }), L = .2126 * r + .7152 * g + .0722 * b; return (L + .05) / .0575 > 1.05 / (L + .05) ? '#0a1530' : '#ffffff'; };
+    row.innerHTML = PILOTS.map((p, i) => {
+      const k = SHIPS.findIndex(s => s.id === p.ship), craft = SHIPS[k], [ground, edge, band] = p.livery;
+      return `<article class="slab reveal" style="--d:${i};--ground:${ground};--edge:${edge};--band:${band};--on:${inkOn(ground)};--on-band:${inkOn(band)}">
+        <i class="slab__band" aria-hidden="true"></i>
+        <span class="slab__no" aria-hidden="true">${i + 1}</span>
+        <button type="button" class="slab__tab" data-pilot="${i}" aria-expanded="false"><b>${p.name}</b><span class="mono">${p.league}</span></button>
+        <div class="slab__in">
+          <div class="slab__craft">${picture(craft, true)}</div>
+          <div class="slab__txt">
+            <span class="mono">${p.league} · ${p.years}</span>
+            <h3>${p.name}</h3>
+            <p class="slab__note">${p.note}</p>
+            <p>${p.text}</p>
+            <button type="button" class="slab__go" data-cfg="${k}">${craft.name}</button>
+          </div>
+        </div>
+      </article>`; }).join('');
+    const slabs = $$('.slab', row);
+    let open = -1;
+    const show = i => {
+      open = (i + slabs.length) % slabs.length;
+      slabs.forEach((el, k) => { const on = k === open; el.classList.toggle('open', on); $('.slab__tab', el).setAttribute('aria-expanded', on); $('.slab__in', el).inert = !on; });
+    };
+    const t = tour(sec, show, { first: slabs.length - 1, next: () => open + 1, every: 3600 });
+    row.addEventListener('click', e => { const el = e.target.closest('.slab'); if (el && !e.target.closest('[data-cfg]')) t.pick(slabs.indexOf(el)); });
+    row.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) t.stop(); });
+    sec.step = d => t.pick(open + d);
+    sec.addEventListener('scene:enter', () => wake(row));
+    show(slabs.length - 1);
+  })();
+
+  /* ---------------------------------------------------------
+     RESEARCH — the budget as a flight of stairs; the craft climbs it year by year
+     --------------------------------------------------------- */
+  (() => {
+    const sec = $('#research'), box = $('#stairs'), max = YEARS.at(-1).bn;
+    const total = YEARS.map((y, i) => YEARS.slice(0, i + 1).reduce((s, q) => s + q.bn, 0));
+    box.innerHTML = '<div class="stairs__bars">' + YEARS.map((y, i) => `<button type="button" class="stairs__bar" data-year="${i}" style="--i:${i};--h:${(y.bn / max).toFixed(4)}" aria-label="${y.year}: €${y.bn} billion"><i></i><span class="mono"><b data-s="${String(y.year).slice(2)}">${y.year}</b><em>€${y.bn}bn</em></span></button>`).join('') + '</div>'
+      + '<div class="stairs__sum" aria-hidden="true"><b></b><b></b></div>'
+      + '<img class="stairs__craft" data-src="assets/ships/fx350-side.webp" alt="" draggable="false">';
+    const bars = $$('.stairs__bar', box), craft = $('.stairs__craft', box), sums = $$('.stairs__sum b', box);
+    let cur = -1, run = 0, shown = 0;
+    // the craft hovers over the step, nose at its far edge; the big number changes colour where the lit bar stands behind it
+    const place = () => {
+      if (cur < 0 || !box.clientWidth) return;
+      const W = box.clientWidth, w = W / bars.length, cw = craft.offsetWidth, h = bars[cur].firstElementChild.offsetHeight, was = craft._x;
+      const x = clamp((cur + 1) * w - cw * .9, 6, W - cw - 10);
+      craft._x = x; craft.style.transform = `translate(${x.toFixed(1)}px, ${(-h - Math.max(8, w * .1)).toFixed(1)}px)`;
+      craft.classList.toggle('back', was != null && x < was);
+      sums[1].parentNode.style.setProperty('--l', `${cur * w}px`); sums[1].parentNode.style.setProperty('--r', `${W - (cur + 1) * w}px`);
+    };
+    const count = to => {
+      const from = shown, t0 = performance.now(), mine = ++run, dur = REDUCED ? 1 : 900;
+      const step = now => { if (mine !== run) return; const p = clamp((now - t0) / dur, 0, 1); shown = lerp(from, to, 1 - Math.pow(1 - p, 3)); const txt = `<span class="mono">Put into research since 2197</span><small class="cur">€</small>${Math.round(shown)}bn`; sums.forEach(b => { b.innerHTML = txt; }); if (p < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    };
+    const show = i => {
+      if (i === cur || !YEARS[i]) return;
+      cur = i;
+      const y = YEARS[i], go = $('#yearGo');
+      bars.forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('past', k < i); b.setAttribute('aria-pressed', k === i); });
+      scrambleTo($('#yearNo'), String(y.year)); $('#yearSum').textContent = `€${y.bn}bn`; $('#yearText').textContent = y.text;
+      go.removeAttribute('data-part'); go.removeAttribute('data-cfg');
+      if (y.part) { go.href = '#anatomy'; go.dataset.part = y.part; go.textContent = 'See it in the craft'; } else { const k = SHIPS.findIndex(s => s.id === y.ship); go.href = '#spec'; go.dataset.cfg = k; go.textContent = `See the ${SHIPS[k].code.split('/')[0]}`; }
+      place(); count(total[i]);
+    };
+    const t = tour(sec, show, { first: 0, next: () => cur + 1 < YEARS.length ? cur + 1 : null, every: 2600 });
+    sec.addEventListener('scene:reset', () => { cur = -1; shown = 0; craft._x = null; });
+    sec.addEventListener('scene:enter', () => { wake(box); craft.addEventListener('load', place, { once: true }); });
+    let moved = false; box.addEventListener('pointermove', e => { if (e.movementX || e.movementY) moved = true; });
+    const pick = e => { const b = e.target.closest('[data-year]'); if (b && (moved || e.type === 'click')) t.pick(+b.dataset.year); };
+    box.addEventListener('mousemove', pick); box.addEventListener('click', pick);
+    box.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) pick({ target: e.target, type: 'click' }); });
+    sec.addEventListener('scene:leave', () => { moved = false; });
+    addEventListener('resize', place); document.fonts?.ready.then(place);
+    sec.step = d => t.pick(clamp(cur + d, 0, YEARS.length - 1));
   })();
 
   /* ---------------------------------------------------------
@@ -352,40 +416,49 @@
     $('#mapNodes').innerHTML = HQS.map((s, i) => `<g class="map-node${s.op ? ' map-op' : ''}" data-site="${i}" style="--i:${i}" transform="translate(${at[i].map(v => v.toFixed(1)).join(' ')})" role="button" tabindex="0" aria-label="${s.city}: ${s.makes}">
         <circle class="hit" r="22"/><circle class="pulse" r="9"/><polygon points="${starPts(0, 0, s.op ? 13 : 9)}"/>
         <text x="${s.left ? -17 : s.op ? 23 : 17}" y="4" text-anchor="${s.left ? 'end' : 'start'}">${s.city}</text>
-      </g>`).join('');
+      </g>`).join('') + (([x, y]) => `<g class="map-node map-left" data-site="${HQS.length}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" role="button" tabindex="0" aria-label="${LEFT.city}">
+        <circle class="hit" r="16"/><polygon points="${starPts(0, 0, 8)}"/><text x="-15" y="4" text-anchor="end">${LEFT.city}</text></g>`)(px(LEFT.lon, LEFT.lat));
 
     const sec = $('#federation'), site = $('#site'), pic = $('#sitePic'), nodes = $$('.map-node'), links = $$('.map-link'), lit = $$('.map-road, .map-run');
     // every picture is in the page from the start, so a change of city never waits for the network
     pic.innerHTML = HQS.map(s => s.part ? `<img data-src="assets/parts/${s.part}.webp" alt="" draggable="false" decoding="async">` : `<b>${s.sum}</b>`).join('');
-    const load = () => $$('img[data-src]', pic).forEach(im => { im.src = im.dataset.src; im.removeAttribute('data-src'); });
-    addEventListener('feisar:start', () => (window.requestIdleCallback || (f => setTimeout(f, 600)))(load, { timeout: 2500 }));
-    let cur = -1, timer = 0, ask = null;
+    const load = () => wake(pic);
+    let cur = -1, timer = 0, ask = null, chosen = false;
     const select = i => {
-      i = (i + HQS.length) % HQS.length;
+      const gone = i === HQS.length && chosen; chosen = false;     // the thirteenth star is never on the tour
+      if (!gone) i = (i + HQS.length) % HQS.length;
       if (i === cur) return;
       cur = i;
-      const s = HQS[i];
+      const s = gone ? LEFT : HQS[i];
+      sec.classList.toggle('gone', gone);
       nodes.forEach((el, k) => { el.classList.toggle('on', k === i); el.setAttribute('aria-pressed', k === i); });
       links.forEach((el, k) => el.classList.toggle('on', k === i - 1));
       [...pic.children].forEach((el, k) => el.classList.toggle('on', k === i));
-      lit.forEach(el => { el.classList.remove('go'); el.setAttribute('d', i ? road[i] : ''); }); void site.offsetWidth; lit.forEach(el => el.classList.toggle('go', i > 0));
+      lit.forEach(el => { el.classList.remove('go'); el.setAttribute('d', !gone && i ? road[i] : ''); }); void site.offsetWidth; lit.forEach(el => el.classList.toggle('go', !gone && i > 0));
       $('#siteNo').textContent = `${String(i + 1).padStart(2, '0')} / ${HQS.length} · ${s.land}`;
       scrambleTo($('#siteCity'), s.city.toUpperCase());
       $('#siteMakes').textContent = s.makes; $('#siteText').textContent = s.text;
-      const a = $('#siteGo'); a.href = s.part ? '#anatomy' : '#research'; a.textContent = s.part ? 'See it in the craft' : 'See where it goes';
+      const a = $('#siteGo'); a.hidden = gone; if (gone) return;
+      a.href = s.part ? '#anatomy' : '#research'; a.textContent = s.part ? 'See it in the craft' : 'See where it goes';
       if (s.part) a.dataset.part = s.part; else delete a.dataset.part;
     };
     // it visits a city every five seconds until the visitor picks one
-    const stop = () => { clearInterval(timer); timer = 0; };
+    const stop = () => { clearInterval(timer); timer = 0; $('#siteTxt').setAttribute('aria-live', 'polite'); };
     // (a pointer that only happens to rest where a star appears has not picked it)
     let moved = false; addEventListener('pointermove', e => { if (e.movementX || e.movementY) moved = true; });
-    const pick = e => { const el = e.target.closest('[data-site]'); if (el && (moved || !e.type.startsWith('mouse'))) { stop(); select(+el.dataset.site); } };
-    ['mouseover', 'mousemove', 'click', 'focusin'].forEach(ev => $('#mapNodes').addEventListener(ev, pick));
+    const pick = e => { const el = e.target.closest('[data-site]'); if (el && (moved || !e.type.startsWith('mouse'))) { stop(); chosen = true; select(+el.dataset.site); chosen = false; } };
+    // on a small map the stars stand close together: a tap goes to the nearest one
+    $('#mapSvg').addEventListener('click', e => {
+      if (e.target.closest('[data-site]')) return;
+      const near = nodes.map(el => { const q = $('polygon', el).getBoundingClientRect(); return [Math.hypot(q.left + q.width / 2 - e.clientX, q.top + q.height / 2 - e.clientY), +el.dataset.site]; }).sort((a, b) => a[0] - b[0])[0];
+      if (near[0] < 46) { stop(); chosen = true; select(near[1]); chosen = false; }
+    });
+    ['mouseover', 'mousemove', 'click'].forEach(ev => $('#mapNodes').addEventListener(ev, pick));
     $('#mapNodes').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e); } });
-    const step = d => { stop(); select(cur + d); };
+    const step = d => { stop(); select(cur >= HQS.length ? (d > 0 ? 0 : HQS.length - 1) : cur + d); };
     site.addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) step(+b.dataset.step); });
     site.addEventListener('pointerenter', stop); site.addEventListener('focusin', stop);
-    sec.addEventListener('scene:enter', () => { load(); moved = false; cur = -1; select(ask ?? 0); stop(); if (!REDUCED && ask == null) timer = setInterval(() => { if (!document.hidden) select(cur + 1); }, 5000); ask = null; });
+    sec.addEventListener('scene:enter', () => { load(); moved = false; $('#siteTxt').setAttribute('aria-live', 'off'); cur = -1; select(ask ?? 0); stop(); if (!REDUCED && ask == null) timer = setInterval(() => { if (!document.hidden) select(cur + 1); }, 5000); ask = null; });
     sec.addEventListener('scene:leave', stop);
     sec.show = i => { if (sec.classList.contains('is-active')) { stop(); select(i); } else ask = i; };      // from the search
     sec.step = step;                                            // the arrow keys, see below
@@ -395,22 +468,11 @@
   /* ---------------------------------------------------------
      REVEALS / COUNTERS / SCRAMBLE
      --------------------------------------------------------- */
-  const countUp = el => {
-    const to = parseFloat(el.dataset.count), d = +(el.dataset.decimals || 0), pre = el.dataset.prefix || '', suf = el.dataset.suffix || '';
-    const t0 = performance.now(), dur = REDUCED ? 1 : 2000, mine = el._run = (el._run || 0) + 1;
-    const step = now => {
-      if (mine !== el._run) return;                             // a new visit has started its own count
-      const p = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - p, 4);
-      el.innerHTML = (pre === '€' ? '<small class="cur">€</small>' : pre) + fmt(to * e, d) + suf;
-      if (p < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  };
   $$('.scramble').forEach(el => { splitChars(el); el.style.setProperty('--line', [...el.parentNode.querySelectorAll('.scramble')].indexOf(el)); });
   // every scene replays its entrance each time it becomes active
   // (reset with transitions switched off, so a revisit replays exactly like the first visit — no half states)
   const enterScene = sc => {
-    const items = $$('.reveal, .chart', sc);
+    const items = $$('.reveal', sc);
     sc.classList.add('resetting');
     items.forEach(el => el.classList.remove('in'));
     $$('.scramble', sc).forEach(el => el.classList.remove('in'));
@@ -419,7 +481,6 @@
     sc.classList.remove('resetting');
     requestAnimationFrame(() => requestAnimationFrame(() => items.forEach(el => el.classList.add('in'))));
     requestAnimationFrame(() => requestAnimationFrame(() => $$('.scramble', sc).forEach((el, k) => { el.classList.add('in'); decode(el, { delay: 120 + k * 120 }); })));
-    $$('[data-count]', sc).forEach(countUp);
   };
 
   /* ---------------------------------------------------------
@@ -428,7 +489,7 @@
   let drawCursor = () => {};
   if (FINE) {
     const cursor = $('#cursor'), dot = $('#cursorDot'), body = document.body.classList;
-    const hoverSel = 'a, button, [role="button"], .ship-card, .dir, .pilot, input, select, .spec__viewer, .cmd li, [data-next]';
+    const hoverSel = 'a, button, [role="button"], .ship-card, .slab, input, select, .cmd li, [data-next]';
     let mx = 0, my = 0, cx = 0, cy = 0, on = false, mag = null;
     // while the pointer is away (outside the window, over a frame, on a touch) there is no drawn cursor to leave behind
     const show = v => { if (on === v) return; on = v; body.toggle('has-cursor', v); if (!v) freeMagnet(); };
@@ -478,22 +539,24 @@
   const rail = $('#rail'), warp = $('#warp'), progress = $('#progress');
   const pad2 = n => String(n).padStart(2, '0');
   // scenes that no longer exist lead to the one that took their place, so old links keep working
-  const MOVED = { unity: 'federation', network: 'federation', statement: 'federation', heritage: 'fleet', track: 'hero', engineering: 'anatomy', investors: 'research' };
+  const MOVED = { order: 'acquire', unity: 'federation', network: 'federation', statement: 'federation', heritage: 'fleet', track: 'hero', engineering: 'anatomy', investors: 'research' };
   const idOf = id => scenes.findIndex(s => s.id === (MOVED[id] || id));
-  const flat = () => document.body.classList.contains('no-webgl');       // no 3D on this machine: still pictures
+  const flat = () => /\b(no-webgl|still)\b/.test(document.body.className);      // no 3D on this machine, or not yet: still pictures
   // every hint ends with how to move on, so scrolling behaves the same everywhere
   const HINTS = {
     hero: ['↓', 'Scroll or hold to launch'],
     fleet: ['⇆', `Scroll through ${SHIPS.length} craft`],
     federation: ['↓', 'Pick a star · scroll to continue'],
     acquire: ['↓', 'Scroll for credits'],
-    credits: ['↑', 'Back to launch · scroll up for the last scene'],
+    credits: ['↑', 'Back to launch'],
     any: ['↓', 'Scroll to continue'],
   };
   const TOUCH_HINTS = {
     hero: ['↑', 'Swipe up, or hold to launch'],
     fleet: ['⇆', 'Swipe through the fleet'],
-    federation: ['↑', 'Tap a star · swipe up to continue'],
+    federation: ['↑', 'Tap a star, or swipe up'],
+    pilots: ['↑', 'Tap a pilot, or swipe up'],
+    research: ['↑', 'Tap a year, or swipe up'],
     acquire: ['↑', 'Swipe up for credits'],
     credits: ['↓', 'Swipe down to go back'],
     any: ['↑', 'Swipe up to continue'],
@@ -522,7 +585,7 @@
   $('#scTot').textContent = '/' + pad2(N);
 
   let cur = -1, busy = false, started = false, trip = 0, queued = null, lockUntil = 0, spent = false;
-  let pull = 0, lastPull = 0, pullKeep = 0, steadyAt = 0, scrubP = 0, holdP = 0, zoneT = 0;
+  let pull = 0, lastPull = 0, pullKeep = 0, steadyAt = 0, scrubP = 0, holdP = 0, zoneT = 0, auto = false;
   // the present stream of wheel events has done its work: nothing for `lock` ms, and a wheel that simply keeps rolling
   // counts as a new gesture only after `steady` ms
   const use = (lock = 0, steady = 600) => { const now = performance.now(); spent = true; lockUntil = Math.max(lockUntil, now + lock); steadyAt = now + steady; };
@@ -537,7 +600,9 @@
     if (nextBtn.dataset.t === txt) return;
     nextBtn.dataset.t = txt; nextBtn.firstElementChild.textContent = txt; nextBtn.lastElementChild.textContent = arrow; nextBtn.setAttribute('aria-label', name);
   };
-  const advance = () => { const sc = scenes[cur]; if (busy) return; if (unseen()) sc.scrollBy({ top: sc.clientHeight * .7, behavior: REDUCED ? 'auto' : 'smooth' }); else go(cur === N - 1 ? 0 : cur + 1); };
+  // every way on from the first scene is a launch: the arrow, a swipe or a click let the craft go just as a hold does
+  const lift = () => { if (scenes[cur].id !== 'hero' || flat() || REDUCED) return false; auto = true; return true; };
+  const advance = () => { const sc = scenes[cur]; if (busy || lift()) return; if (unseen()) sc.scrollBy({ top: sc.clientHeight * .7, behavior: REDUCED ? 'auto' : 'smooth' }); else go(cur === N - 1 ? 0 : cur + 1); };
   const onScroll = () => { if (cur < 0) return; nav.classList.toggle('scrolled', scenes[cur].scrollTop > 8); drawNext(); };
   scenes.forEach(sc => sc.addEventListener('scroll', onScroll, { passive: true }));
 
@@ -556,15 +621,16 @@
     b.classList.toggle('scene-3d', !!sc.dataset.zone);
     b.classList.toggle('last-scene', cur === N - 1);
     nav.classList.toggle('on-yellow', sc.id === 'acquire');
-    nav.classList.toggle('on-blue', sc.id === 'federation' || sc.id === 'credits');
-    document.title = cur ? `${sc.dataset.title} | FEISAR` : HOME_TITLE;
+    nav.classList.toggle('on-blue', ['federation', 'spec', 'research', 'credits'].includes(sc.id)); nav.dataset.on = sc.id;
+    document.title = cur ? `${sc.dataset.title} | FEISAR fan site` : HOME_TITLE;
     $('#hintGo').textContent = cur === N - 1 ? 'Go to the first scene. ' : 'Next scene. ';
     onScroll();
   };
   const HOME_TITLE = document.title;
 
   // target: index or id; instant: no transition; keep: leave the address bar alone (it is already right)
-  const go = (target, instant = false, keep = false) => {
+  // launched: the craft has just left through the gate, and its twelve stars become the twelve cities
+  const go = (target, instant = false, keep = false, launched = false) => {
     const i = typeof target === 'string' ? idOf(target) : clamp(target, 0, N - 1);
     if (i < 0) return;
     if (!started) { queued = i; return; }                       // asked for during the boot: that is where the site opens
@@ -574,7 +640,10 @@
     const from = cur, prev = scenes[cur], next = scenes[i], down = i > cur, mine = ++trip;
     busy = true; use(950, 1250);
     if (!keep) history.pushState(null, '', '#' + next.id);
-    if (!instant && !REDUCED) {
+    const stars = launched && !instant && !REDUCED && next.id === 'federation' && window.FEISAR_WORLD?.gate();
+    document.body.classList.remove('flying');
+    if (!instant && !REDUCED && !stars) {
+      warp.dataset.to = next.id;
       $('#warpNum').textContent = pad2(i + 1);
       $('#warpTitle').textContent = next.dataset.title.toUpperCase();
       warp.classList.remove('run', 'up', 'down'); void warp.offsetWidth;
@@ -589,7 +658,7 @@
       cur = i;
       fitScene(next);
       Object.assign(STAGE, { zone: next.dataset.zone || null, idle: false, p: 0, boost: 0 });
-      holdP = scrubP = pull = zoneT = 0; release();
+      holdP = scrubP = pull = zoneT = 0; auto = false; release();
       if (!instant && !REDUCED) STAGE.kick++;      // warp blur / flash on the new 3D scene as the bars open
       hud();
       enterScene(next);
@@ -599,6 +668,7 @@
     };
     const settle = () => { busy = false; drawNext(); setTimeout(drawNext, 1200); if (queued != null) { const q = queued; queued = null; go(q, false, true); } };
     if (instant || REDUCED) { swap(); settle(); return; }
+    if (stars) { starJump(stars, next, swap, settle); return; }
     // swap while every bar covers the screen: timed from the bars' actual animation start (a timer started
     // here would drift whenever the browser is busy and reveal the swap in a strip)
     let swapped = false;
@@ -607,6 +677,40 @@
     setTimeout(doSwap, 900);                      // fallback (e.g. animations throttled)
   };
   window.FEISAR_GO = go;
+
+  /* the sky turns federation blue from the point where the craft disappeared, the scene changes under it, and the stars
+     fly from the ring to their places on the map */
+  function starJump(from, next, swap, settle) {
+    const over = document.createElement('div'); over.className = 'starjump'; over.setAttribute('aria-hidden', 'true');
+    const cx = from.reduce((s, p) => s + p[0], 0) / 12, cy = from.reduce((s, p) => s + p[1], 0) / 12;
+    const at = (x, y, r, turn) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${turn}deg) scale(${(r / 50).toFixed(4)})`;
+    over.innerHTML = '<i></i>' + from.map(() => `<svg viewBox="-50 -50 100 100"><polygon points="${starPts(0, 0, 50)}"/></svg>`).join('');
+    document.body.append(over);
+    const [sky, ...stars] = over.children, fan = (x, y) => [cx + (x - cx) * 1.12, cy + (y - cy) * 1.12];
+    stars.forEach((el, k) => { const [x, y, r] = from[k]; el.style.transform = at(x, y, r, 0); el.animate([{ transform: at(x, y, r, 0) }, { transform: at(...fan(x, y), r * 1.25, 36) }], { duration: 560, easing: 'cubic-bezier(.3, 0, .2, 1)', fill: 'forwards' }); });
+    sky.style.setProperty('--x', cx + 'px'); sky.style.setProperty('--y', cy + 'px');
+    setTimeout(() => {
+      next.classList.add('by-stars'); swap();
+      // where the cities will stand once the entrance of the scene is over
+      next.classList.add('measuring');
+      const to = $$('.map-node:not(.map-left) polygon', next).map(p => { const r = p.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, Math.max(4, r.width / 1.9)]; });
+      next.classList.remove('measuring');
+      // ring and map are matched by direction, so the paths fan out and do not cross; Västerås, the first city, is the last to arrive
+      const mx = to.reduce((s, p) => s + p[0], 0) / 12, my = to.reduce((s, p) => s + p[1], 0) / 12, turn = (x, y) => Math.atan2(y, x);
+      const ring = from.map((p, k) => k).sort((a, b) => turn(from[a][0] - cx, from[a][1] - cy) - turn(from[b][0] - cx, from[b][1] - cy));
+      const city = to.map((p, k) => k).sort((a, b) => turn(to[a][0] - mx, to[a][1] - my) - turn(to[b][0] - mx, to[b][1] - my));
+      let end = 0;
+      ring.forEach((k, n) => {
+        const c = city[n], delay = c ? 60 + (c - 1) * 40 : 520, [x, y, r] = from[k];
+        end = Math.max(end, delay + 950);
+        stars[k].animate([{ transform: at(...fan(x, y), r * 1.25, 36) }, { transform: at(...to[c], 180) }], { duration: 950, delay, easing: 'cubic-bezier(.6, 0, .1, 1)', fill: 'forwards' });
+      });
+      sky.classList.add('off');
+      setTimeout(() => { next.classList.remove('by-stars'); next.classList.add('starred'); over.remove(); }, end + 20);
+      next.addEventListener('scene:leave', () => next.classList.remove('starred', 'by-stars'), { once: true });
+      setTimeout(settle, 700);
+    }, 560);
+  }
 
   // the address bar: every scene has its own link, and back / forward walk through the scenes visited
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
@@ -617,7 +721,7 @@
   // fitting; this only takes up a last few per cent (CSS zoom, never below 92 %: text must stay readable)
   const fitScene = sc => {
     if (!sc || sc.dataset.zone || sc.id === 'fleet') return;
-    const targets = [...sc.children].filter(c => c.matches('.wrap, .footer__marquee'));
+    const targets = [...sc.children].filter(c => c.matches('.wrap, .footer__marquee') && sc.id !== 'research');
     targets.forEach(t => { t.style.zoom = ''; });
     if (innerWidth <= 900 || !targets.length) return;
     sc.classList.add('measuring');                // entrance animation off while measuring (it offsets the content)
@@ -633,11 +737,6 @@
   addEventListener('feisar:craft', () => { if (cur >= 0 && scenes[cur].id === 'spec') { fitScene(scenes[cur]); onScroll(); } });
   addEventListener('resize', () => { if (cur >= 0) fitScene(scenes[cur]); if (innerWidth > 1180) setMenu(false); onScroll(); });
   document.fonts?.ready.then(() => { if (cur >= 0) fitScene(scenes[cur]); onScroll(); });
-
-  // decode the fleet / spec images in idle time after start-up, so entering those scenes never stalls
-  addEventListener('feisar:start', () => (window.requestIdleCallback || (f => setTimeout(f, 800)))(() => {
-    $$('#fleetTrack img').forEach(im => im.decode().catch(() => {}));
-  }, { timeout: 4000 }));
 
   // the hero headline and copy replay their intro on every return to the launch scene
   let heroVisits = 0;
@@ -717,6 +816,7 @@
   const yearBtns = $$('#fleetYears button');
   yearBtns.forEach(b => b.addEventListener('click', () => { fleetBack = false; slidAt = 0; fleetTo(+b.dataset.card); }));
   const fleetHUD = (x, end) => {
+    if (scenes[cur] === fleetSec) setHint(...(end > 0 && x >= end - 3 ? (document.body.classList.contains('coarse') ? TOUCH_HINTS : HINTS).any : (document.body.classList.contains('coarse') ? TOUCH_HINTS : HINTS).fleet));
     // the place in the row counted in cards, and from that the place on the line of years
     const last = x > end - 4 && end > 0, k = last ? SHIPS.length : clamp(x / ((cardAt(cards[1]) || 1)), 0, SHIPS.length);
     let y = years.length - 1; while (y && years[y].i > k + .02) y--;
@@ -852,7 +952,7 @@
   const endSwipe = e => {
     const s = swipe; swipe = null; drawTip();
     if (!s || e.type !== 'touchend' || s.axis !== 'y' || Math.abs(s.p) < 1 || busy) return;
-    pull = 0; go(cur + Math.sign(s.p));
+    pull = 0; if (!(s.p > 0 && lift())) go(cur + Math.sign(s.p));
   };
   addEventListener('touchend', endSwipe, { passive: true }); addEventListener('touchcancel', endSwipe, { passive: true });
 
@@ -862,6 +962,7 @@
   let holding = false, dragX = null, dragMoved = false, holdTimer = 0, fling = 0, flingAt = 0, downAt = [0, 0];
   let hx = innerWidth / 2, hy = innerHeight / 2, rpx = hx, rpy = hy;
   const interactive = 'a, button, input, select, textarea, label, .rail, .dock, .cmd, .nav';
+  let padAt = 0; const padBox = () => { const q = $('#launchpad').getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2, r: q.width / 2 + 8 }; };
   const startHold = () => { holding = true; swipe = null; drawTip(); document.body.classList.add('holding'); };
   addEventListener('pointerdown', e => {
     dragMoved = false;
@@ -871,6 +972,7 @@
     if (sc.id !== 'hero') return;
     dragX = e.clientX; downAt = [e.clientX, e.clientY];
     rpx = hx = e.clientX; rpy = hy = e.clientY;                 // the ring starts under the finger
+    padAt = Math.hypot(e.clientX - padBox().x, e.clientY - padBox().y) < padBox().r ? performance.now() : 0;
     if (touch) holdTimer = setTimeout(startHold, 170); else startHold();
   });
   addEventListener('pointermove', e => {
@@ -888,7 +990,8 @@
     if (dragMoved && cur >= 0 && scenes[cur] === fleetSec && performance.now() - flingAt < 80) fxT = clamp(fxT - fling * 320, 0, fleetEnd);      // the cards run on a little when they are let go
     clearTimeout(holdTimer);
     holding = false; dragX = null; document.body.classList.remove('holding'); setTimeout(() => { dragMoved = false; }); }
-  addEventListener('pointerup', release); addEventListener('pointercancel', release); addEventListener('blur', release);
+  addEventListener('pointerup', e => { const tap = padAt && performance.now() - padAt < 320 && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 12; padAt = 0; release(); if (tap && !busy) lift(); });      // a short tap on the pad launches too
+  addEventListener('pointercancel', () => { padAt = 0; release(); }); addEventListener('blur', release);
   addEventListener('contextmenu', e => { if (holding || (document.body.classList.contains('coarse') && e.target.closest('.scene[data-zone]'))) e.preventDefault(); });
 
   addEventListener('keydown', e => {
@@ -908,7 +1011,7 @@
     if (D) {
       e.preventDefault();
       if (canScroll(sc, D)) sc.scrollBy({ top: D * (e.key.startsWith('Page') ? sc.clientHeight * .85 : 120), behavior: REDUCED || e.repeat ? 'auto' : 'smooth' });
-      else if (!e.repeat) go(cur + D);                          // a key held down does not run through the site
+      else if (!e.repeat && !(D > 0 && lift())) go(cur + D);    // a key held down does not run through the site
     } else if (S && sc === fleetSec) { fleetBack = false; slidAt = 0; fleetStep(S); }
     else if (S && sc.id === 'spec') spec.step(S);
     else if (S && sc.step) sc.step(S);
@@ -921,9 +1024,13 @@
 
   /* ---------------- command palette ---------------- */
   const cmd = $('#cmd'), cmdInput = $('#cmdInput'), cmdList = $('#cmdList');
+  // what people may call a scene
+  const ALSO = { hero: 'start home 3d hold', federation: 'cities map europe hq headquarters', fleet: 'ships craft all', spec: 'stats data technical dimensions', anatomy: 'inside parts engine cutaway 3d', pilots: 'people drivers', research: 'money budget investors shares', acquire: 'buy acquire price reserve', credits: 'about legal fan disclaimer license' };
+  const PARTS = { sensors: 'Nose sensors', trim: 'Trim coils', armacall: 'Flight computer', cell: 'Pilot cell', canopy: 'Canopy', outriggers: 'Cannons', emitters: 'Lift coils', bank: 'Capacitors', core: 'Balance wheel', shield: 'Shield', intake: 'Intakes', thrust: 'Engine', pods: 'Wing pods', thermal: 'Cooling', harness: 'Cables and pipes', keel: 'Hull' };
   const ENTRIES = [
-    ...scenes.map((sc, i) => ({ group: 'Scenes', label: sc.dataset.title, tag: pad2(i + 1), find: sc.id, run: () => go(i) })),
+    ...scenes.map((sc, i) => ({ group: 'Scenes', label: sc.dataset.title, tag: pad2(i + 1), find: `${sc.id} ${ALSO[sc.id]}`, run: () => go(i) })),
     ...SHIPS.map((s, i) => ({ group: 'Craft', label: s.name, tag: `${s.code} · ${s.year}`, find: `${s.cls} ${s.game} ${s.pilots.join(' ')} spec sheet`, run: () => { spec.set(i); go('spec'); } })),
+    ...Object.entries(PARTS).map(([id, name], i) => ({ group: 'Inside the FX350', label: name, tag: pad2(i + 1), find: `${id} anatomy part system`, run: () => { go('anatomy'); showPart(id); } })),
     ...HQS.map((s, i) => ({ group: 'Cities', label: s.city, tag: s.makes, find: `${s.land} federation headquarters`, run: () => { go(idOf('federation')); $('#federation').show(i); } })),
   ];
   let cmdSel = 0, cmdItems = ENTRIES, cmdBack = null;
@@ -996,16 +1103,20 @@
     if (pull && now - lastPull > pullKeep) { pull *= Math.pow(pullKeep > 500 ? .12 : .004, dt); if (Math.abs(pull) < .01) pull = 0; }   // waits for the next notch, then runs down
     let meter = Math.abs(pull);
     if (sc.id === 'hero') {
+      const LAST = .125;                                           // the last act, out through the gate of stars, takes its time
+      if (auto && scrubP < .84) scrubP = Math.min(.84, scrubP + dt * .27);
       if (holding && holdP < .84) holdP += dt * .26;
       else if (holdP < .84) holdP = Math.max(0, holdP - dt * .5);
-      else holdP += dt * .5;                                       // committed: the craft launches
-      if (scrubP >= .84) scrubP = Math.min(1, scrubP + dt * .5);   // scrolled to the end: launch
+      else holdP += dt * LAST;                                     // committed: the craft launches
+      if (scrubP >= .84) scrubP = Math.min(1, scrubP + dt * LAST);
       const hp = Math.min(1, Math.max(holdP, scrubP));
-      if (hp >= 1 && !busy) go(cur + 1);                           // launch → the next scene, no skipping
+      if (hp >= 1 && !busy) go(cur + 1, false, false, true);       // launch → the next scene, no skipping
       STAGE.p = hp; STAGE.boost = holding ? 1 : 0;
       STAGE.idle = hp < .005 && !holding && zoneT > 1 && now - lastPull > 900;   // at rest
-      ringOn = holding || (holdP > .01 && holdP < .84); ringP = Math.min(1, holdP / .84); ringLabel = holdP >= .84 ? 'Launch' : 'Hold';
+      ringOn = holding || (holdP > .01 && holdP < .84); ringP = Math.min(1, holdP / .84); ringLabel = holdP >= .84 ? 'Launch' : holdP < .12 ? 'Hold' : '';
       launchpad.style.opacity = 1 - Math.min(1, hp * 8);
+      // in flight the interface leaves; a launch that is left half way brings it back
+      document.body.classList.toggle('flying', hp > .1 && (holding || auto || hp >= .84 || now - lastPull < 1500));
       launchpad.style.pointerEvents = hp > .1 ? 'none' : '';
       meter = Math.max(meter, Math.min(1, hp / .84));
     }
@@ -1019,7 +1130,7 @@
       const k = 1 - Math.pow(.00000003, dt); rpx = lerp(rpx, hx, k); rpy = lerp(rpy, hy, k);
       holdRing.style.transform = `translate(${rpx}px, ${rpy}px)`;
       holdRing.style.setProperty('--p', ringP.toFixed(3));
-      if (holdTxt.textContent !== ringLabel) holdTxt.textContent = ringLabel;
+      if (holdTxt.textContent !== ringLabel) { holdTxt.textContent = ringLabel; holdRing.classList.toggle('quiet', !ringLabel); }      // the arc alone tells the rest
     }
 
     // fleet carousel
@@ -1069,21 +1180,26 @@
   /* ---------------------------------------------------------
      STILL PICTURES — shown while there is no 3D to show: no WebGL, three.js blocked, a lost graphics context
      --------------------------------------------------------- */
-  { const im = new Image(); im.src = 'assets/craft-still.webp'; im.draggable = false; im.alt = ''; im.className = 'still'; im.decoding = 'async'; $('.hero__stage').prepend(im); }
+  { const im = new Image(); im.draggable = false; im.alt = ''; im.className = 'still'; im.decoding = 'async'; $('.hero__stage').prepend(im);
+    const look = () => { if (flat() && !im.src) im.src = innerWidth > 900 ? 'assets/hero-still.webp' : innerHeight > innerWidth ? 'assets/hero-still-phone.webp' : 'assets/hero-still-low.webp'; };
+    look(); new MutationObserver(look).observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
 
   /* ---------------------------------------------------------
      FORM (simulation — nothing is transmitted)
      --------------------------------------------------------- */
   const form = $('#acqForm'), formOk = $('#formOk');
   const fields = [...form.children].filter(c => c !== formOk);
-  formOk.setAttribute('role', 'status'); formOk.insertAdjacentHTML('beforeend', '<button type="button" class="form__again">New request</button>'); formOk.inert = true;
+  formOk.setAttribute('role', 'status'); formOk.insertAdjacentHTML('beforeend', '<button type="button" class="form__again">New order</button>'); formOk.inert = true;
   // an empty form again, with the craft from the spec sheet still chosen
   const renew = () => { if (!formOk.classList.contains('on')) return; const craft = form.elements.craft.value; formOk.classList.remove('on'); $('#acquire').classList.remove('sent'); formOk.inert = true; fields.forEach(f => { f.inert = false; }); form.reset(); form.elements.craft.value = craft; };
   form.addEventListener('submit', e => {
     e.preventDefault();
     const ref = 'FSR-' + Math.random().toString(36).slice(2, 6).toUpperCase() + '-' + (Math.random() * 9000 + 1000 | 0);
+    const f = form.elements, craft = SHIPS[f.craft.value].name;
+    $('#formSaid').textContent = `${craft}, reserved for ${f.team.value.trim()}. ${f.pilot.value.trim()}, start training your neck: at full thrust every kilo weighs six.`;
     formOk.classList.add('on'); $('#acquire').classList.add('sent'); formOk.inert = false; fields.forEach(f => { f.inert = true; });
     setTimeout(() => scrambleTo($('#formRef'), ref), 300);
+    formOk.tabIndex = -1; formOk.focus({ preventScroll: true });      // the button that had the focus is gone
   });
   $('.form__again').addEventListener('click', () => { renew(); form.elements.team.focus(); });
   $('#acquire').addEventListener('scene:leave', renew);

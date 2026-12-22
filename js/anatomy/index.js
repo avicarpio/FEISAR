@@ -33,7 +33,7 @@ export class Anatomy {
     if (this.flat) return Promise.resolve();
     return this.ready ??= (async () => {
       const phone = innerWidth < 760 || this.pointer.kind === 'touch' && Math.min(screen.width, screen.height) < 800, tier = phone ? 'low' : 'high'; this.tier = tier;
-      this.stage = new Stage({ renderer: this.world.renderer, tier }); this.stage.onrestore = () => { this.dirty = 9; this.pause(); }; this.craft = new Craft(this.stage);
+      this.stage = new Stage({ renderer: this.world.renderer, tier }); this.stage.onrestore = () => { this.dirty = 9; this.pause(); }; this.craft = new Craft(this.stage); this.craft.sways = tier === 'high';
       this.scale = phone ? Math.min(devicePixelRatio || 1, 2) : clamp((devicePixelRatio || 1) * 1.5, 1, 2);
       try { await Promise.race([document.fonts.ready, new Promise(ok => setTimeout(ok, 3000))]); } catch { /* labels fall back */ }
       await this.craft.build(this.world.model, SYSTEMS, { quality: phone ? .4 : 1, progress: p => this.section.style.setProperty('--built', p) });
@@ -119,7 +119,7 @@ export class Anatomy {
   home() { if (this.R && !this.flat) { this.refit(); this.cur ??= this.fitS; } const t = this.fit?.t || new THREE.Vector3(0, .25, .85); this.goal = { az: HOME.az, el: HOME.el, zoom: 1, x: t.x, y: t.y, z: t.z }; this.dirty = Math.max(this.dirty, 2); }
   frame_(s) {
     if (this.flat) return;
-    const A = this.craft.asm[s.id], P = s.panel && this.craft.panel[s.panel], v = this.craft.isOpen && s.openView || s.view, c = P ? this.craft.centreOf(s.panel, this.craft.isOpen) : A.focus.clone(); if (!P) c.add(new THREE.Vector3(...(s.lift || [0, 0, 0])));
+    const A = this.craft.asm[s.id]; if (!A) return; const P = s.panel && this.craft.panel[s.panel], v = this.craft.isOpen && s.openView || s.view, c = P ? this.craft.centreOf(s.panel, this.craft.isOpen) : A.focus.clone(); if (!P) c.add(new THREE.Vector3(...(s.lift || [0, 0, 0])));
     const phone = innerWidth <= 900; this.goal = { az: v[0], el: v[1], zoom: v[2] * (phone ? .8 : 1), x: c.x, y: c.y, z: c.z }; this.dirty = Math.max(this.dirty, 2);
   }
   zoomBy(f, at) {
@@ -139,7 +139,9 @@ export class Anatomy {
     if (!this.active || !this.built || this.flat) return;
     const ms = now - (this.last || now), dt = Math.min(ms / 1000, .1); this.last = now; this.t += dt;
     if (innerWidth !== this.w || innerHeight !== this.h) { this.layout(); if (!this.sel && this.goal.zoom <= 1.001) this.home(); }
-    if (this.phase === 'hold' && (this.phaseT += Math.min(ms / 1000, 1)) > HOLD) { this.phase = null; this.craft.setOpen(true); if (this.touched) { this.refit(); this.turn(0, 0); } else this.home(); this.ui(); }
+    // left alone after opening, it shows the best part by itself: the field comes on and the craft leaves its stands
+    if (this.phase === 'lift') { if (this.touched || this.sel || this.chapter || !this.craft.isOpen || this.craft.field) this.phase = null; else if (this.craft.openness() > .98 && (this.phaseT += dt) > 2.2) this.field(true); }
+    if (this.phase === 'hold' && (this.phaseT += Math.min(ms / 1000, 1)) > HOLD) { this.phase = 'lift'; this.phaseT = 0; this.craft.setOpen(true); if (this.touched) { this.refit(); this.turn(0, 0); } else this.home(); this.ui(); }
     if (this.touring && (this.tourT += dt) > 6) { this.tourT = 0; this.step(1, { keepTour: true }); }
     // camera: critically damped towards its goal
     let cam = false; if (this.fitS && Math.abs(this.fitS - this.cur) > 1e-6) { const k = REDUCED ? 1 : 1 - Math.exp(-dt * 6); this.cur += (this.fitS - this.cur) * k; if (Math.abs(this.fitS - this.cur) < this.fitS * 5e-4) this.cur = this.fitS; cam = true; } const w = this.dragging ? 16 : 5.2; let daz = this.goal.az - this.cam.az; if (Math.abs(daz) > 180) this.cam.az += Math.sign(daz) * 360;
@@ -270,7 +272,7 @@ export class Anatomy {
     const key = q ? q.id : ch ? 'ch-' + ch.id : on ? 'on' : open && !this.flat ? 'open' : 'whole', tap = this.pointer.kind === 'touch' ? 'Tap' : 'Click'; if (this.key !== key) {
       this.key = key; const box = this.el.card, rows = f => `<dl>${f.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.replace('°', '<i>°</i>')}</dd></div>`).join('')}</dl>`;
       box.innerHTML = q ? `<p class="anat__no">${two(q.no)} <em>of ${SYSTEMS.length}</em>${q.plain !== q.name ? ` · ${q.plain}` : ''}</p><h3>${q.name}</h3><p class="anat__maker">${q.city} · ${q.land}${q.extra ? `<br>${q.extra}` : ''}</p><p>${q.text}</p>${rows(q.facts)}`
-        : ch ? `<h3>${ch.ask}</h3><p>${ch.text}</p>` : on ? `<h3>It is flying.</h3><p>The field has taken ${Math.round(M.MASS).toLocaleString('en-GB')} kg off the stands. Violet is the field, yellow the current, light blue the cold. A real one will not lift until the canopy is locked.</p><div class="anat__fly">${rows([['Hover height', `${M.SHIP.hoverNom.toFixed(2)} m`], ['Current, each coil', `${M.SHIP.iNom} kA`], ['Tru-Fly', '42,000 rpm']])}</div>` : `<p>The FX350 is held up by the track: four emitters under it push against magnets cast into every federal circuit, hard enough to keep ${Math.round(M.MASS).toLocaleString('en-GB')} kg hovering at ${M.SHIP.hoverNom.toFixed(1)} metres.</p><p>${key === 'open' ? `Sixteen systems from twelve nations do it. ${tap} a part, a number or a question.` : this.flat ? 'Sixteen systems from twelve nations do it. Choose a number or a question.' : 'Open it to see the sixteen systems inside.'}</p>`;
+        : ch ? `<h3>${ch.ask}</h3><p>${ch.text}</p>` : on ? `<h3>It is flying.</h3><p>The field has taken ${Math.round(M.MASS).toLocaleString('en-GB')} kg off the stands. Violet is the field, yellow the current, light blue the cold. A real one will not lift until the canopy is locked.</p><div class="anat__fly">${rows([['Hover height', `${M.SHIP.hoverNom.toFixed(2)} m`], ['Current, each coil', `${M.SHIP.iNom} kA`], ['Tru-Fly', '42,000 rpm']])}</div>` : `<p>The FX350 is held up by the track: four emitters under it push against magnets cast into every league circuit, hard enough to keep ${Math.round(M.MASS).toLocaleString('en-GB')} kg hovering at ${M.SHIP.hoverNom.toFixed(1)} metres.</p><p>${key === 'open' ? `Sixteen systems from twelve nations do it. ${tap} a part, a number or a question.` : this.flat ? 'Sixteen systems from twelve nations do it. Choose a number or a question.' : 'Open it to see the sixteen systems inside.'}</p>`;
       box.classList.remove('in'); void box.offsetWidth; box.classList.add('in'); this.el.intro.scrollTop = 0;
     }
     dispatchEvent(new CustomEvent('feisar:hint', { detail: this.hint() })); this.dirty = Math.max(this.dirty, 2);
@@ -309,10 +311,11 @@ export class Anatomy {
     // the tail of the flick that brought the visitor here is not a zoom: wait for a pause in the wheel first
     let wheelAt = 0, wheelMag = 0; addEventListener('wheel', e => { const m = Math.abs(e.deltaY) * (e.deltaMode === 1 ? 18 : 1), gap = e.timeStamp - wheelAt; if (gap > (m < wheelMag ? 450 : 300) || m > wheelMag * 1.8 + 12) this.coast = false; wheelAt = e.timeStamp; wheelMag = m; }, { capture: true, passive: true });
     // it works the same over the drawing, the labels, the text and the buttons
-    let zoomT = 0; this.section.addEventListener('wheel', e => {
-      if (!this.built || this.flat || this.coast || innerWidth <= 900 && e.target.closest('.anat__intro')) return; const dy = e.deltaY * (e.deltaMode === 1 ? 18 : 1), t = performance.now(), going = t - zoomT < 320, fine = e.ctrlKey || e.metaKey;
-      if (!fine && !going && !this.sel && this.goal.zoom <= 1.001 && (dy > 0 || this.below)) return;
-      e.preventDefault(); e.stopPropagation(); zoomT = t; this.touch(); this.tour(false);
+    let zoomT = 0, dyWas = 0; this.section.addEventListener('wheel', e => {
+      if (!this.built || this.flat || this.coast || innerWidth <= 900 && e.target.closest('.anat__intro')) return; const dy = e.deltaY * (e.deltaMode === 1 ? 18 : 1), t = performance.now(), whole = !this.sel && this.goal.zoom <= 1.001, going = t - zoomT < (whole ? 650 : 320), fine = e.ctrlKey || e.metaKey;
+      if (!fine && !going && whole && (dy > 0 || this.below)) return;
+      e.preventDefault(); e.stopPropagation(); if (dy < 0 || !whole || dy < dyWas) zoomT = t; dyWas = dy; this.touch();      // at full size a trackpad running down holds the scene, a wheel that keeps rolling soon moves on
+      this.tour(false);
       const q = byId[this.sel]; if (q && !fine && dy > 0 && this.goal.zoom <= (this.craft.isOpen && q.openView || q.view)[2] * 1.02) return this.whole(); this.zoomBy(Math.exp(-dy * (fine ? .011 : .0019)), { x: e.clientX, y: e.clientY }); if (dy > 0 && this.sel && this.goal.zoom <= 1.001) this.whole();
     }, { passive: false });
     addEventListener('keydown', e => {

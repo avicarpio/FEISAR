@@ -26,6 +26,9 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);          // share of the wa
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const put = (el, v) => { if (el && el._v !== v) el.textContent = el._v = v; };
 
+// the same question as the two preloads in index.html, so only one of the models is downloaded
+const PHONE = matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+
 let renderer = null;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch { /* no WebGL */ }
 if (!renderer) {
@@ -124,29 +127,51 @@ scene.add(studio);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.ShadowMaterial({ color: 0x0a2a6a, opacity: .18 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -1.3; ground.receiveShadow = true;
 const grid = new THREE.GridHelper(200, 100, 0x7aa0e0, 0xbccde8);
-grid.position.y = -1.299; grid.material.transparent = true; grid.material.opacity = .45;
+grid.position.y = -1.305; grid.material.transparent = true; grid.material.opacity = .45;
+// the launch deck: the name of the agency painted along a blue strip, which runs away under the craft
+const DECK_W = 6.6, DECK_L = 26.4, DECKS = 5;
+const deckArt = document.createElement('canvas'); deckArt.width = 1024; deckArt.height = 4096;
+const deckMap = new THREE.CanvasTexture(deckArt);
+deckMap.colorSpace = THREE.SRGBColorSpace; deckMap.wrapT = THREE.RepeatWrapping; deckMap.repeat.set(1, DECKS); deckMap.anisotropy = 8;
+const paintDeck = () => {
+  const c = deckArt.getContext('2d', { willReadFrequently: true }), w = 1024, h = 4096;
+  c.fillStyle = '#0047bb'; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#ffffff'; c.fillRect(0, 0, 26, h); c.fillRect(w - 26, 0, 26, h);
+  c.fillStyle = '#ffcc00'; for (let y = 0; y < h; y += 256) { c.fillRect(56, y, 14, 150); c.fillRect(w - 70, y, 14, 150); }
+  c.save(); c.translate(w / 2, h * .46); c.rotate(-Math.PI / 2); c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = '760px Michroma, Eurostile, sans-serif'; const k = 3300 / c.measureText('FEISAR').width; c.scale(k, Math.min(1.25, 700 / (760 * .72))); c.fillText('FEISAR', 0, 24);
+  c.restore();
+  c.save(); c.translate(w / 2, h * .955); c.strokeStyle = '#ffcc00'; c.lineWidth = 40; for (let i = -1; i < 2; i++) { c.beginPath(); c.moveTo(-250, i * 84 + 60); c.lineTo(0, i * 84 - 60); c.lineTo(250, i * 84 + 60); c.stroke(); } c.restore();
+  deckMap.needsUpdate = true;
+};
+paintDeck(); document.fonts?.load('400 100px Michroma').then(paintDeck, () => {});
+const deck = new THREE.Mesh(new THREE.PlaneGeometry(DECK_W, DECK_L * DECKS), new THREE.MeshBasicMaterial({ map: deckMap }));
+deck.rotation.set(-Math.PI / 2, 0, Math.PI); deck.position.set(0, -1.31, DECK_L * .8);
 const glowColor = (r, g, b) => new THREE.Color(r, g, b);
 const fieldMat = new THREE.MeshBasicMaterial({ color: glowColor(.2, .9, 1.6), transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
 const field = new THREE.Mesh(new THREE.RingGeometry(2.7, 2.74, 128), fieldMat);
 field.rotation.x = -Math.PI / 2; field.position.y = -1.29;
 const field2 = new THREE.Mesh(new THREE.RingGeometry(3.6, 3.62, 128, 1, 0, Math.PI * 1.3), new THREE.MeshBasicMaterial({ color: 0x0047bb, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false }));
 field2.rotation.x = -Math.PI / 2; field2.position.y = -1.29;
-studio.add(ground, grid, field, field2);
+studio.add(ground, deck, grid, field, field2);
 
 // 12-star gate
 const starShape = new THREE.Shape();
 for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? .19 : .46; i ? starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r) : starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
 const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: .12, bevelEnabled: true, bevelThickness: .04, bevelSize: .03, bevelSegments: 2 });
 starGeo.center();
-const starMat = new THREE.MeshPhysicalMaterial({ color: 0xffc400, metalness: .6, roughness: .18, clearcoat: 1, emissive: 0xffb000, emissiveIntensity: .15 });
+const starMat = new THREE.MeshStandardMaterial({ color: 0xffcc00, metalness: 0, roughness: .45, envMapIntensity: .5, emissive: 0xffb800, emissiveIntensity: .62, fog: false });
 const gate = new THREE.Group(), GATE_R = 4.4;
 for (let i = 0; i < 12; i++) {
   const a = i / 12 * Math.PI * 2, m = new THREE.Mesh(starGeo, starMat);
   m.position.set(Math.cos(a) * GATE_R, Math.sin(a) * GATE_R, 0); m.castShadow = true; gate.add(m);
 }
 gate.add(new THREE.Mesh(new THREE.TorusGeometry(GATE_R, .015, 8, 200), new THREE.MeshBasicMaterial({ color: glowColor(.3, .7, 2), toneMapped: false })));
-gate.position.set(0, 1.4, 18); gate.scale.setScalar(1.3);
+const GATE_Z = 18;
+gate.position.set(0, 1.4, GATE_Z); gate.scale.setScalar(1.3);
 studio.add(gate);
+const gateStars = gate.children.filter(o => o.geometry === starGeo);
+let flareAt = 0;                                               // the craft has just flown through: the stars answer one after another
 
 // dust
 const DUST = 500, dpos = new Float32Array(DUST * 3);
@@ -210,7 +235,7 @@ const onCraft = async gltf => {
   const root = gltf.scene;
   // the anatomy scene opens the same craft: keep a copy at rest, with its own materials and the same textures
   const atRest = root.clone(true); atRest.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
-  window.FEISAR_WORLD = { renderer, model: atRest };
+  window.FEISAR_WORLD = { renderer, model: atRest, gate: gateOnScreen };
   for (const node of root.children) {                            // modelled around the origin of the craft; the anatomy keeps the untouched geometry
     node.geometry = node.geometry.clone().translate(node.position.x, node.position.y, node.position.z);
     node.position.set(0, 0, 0);
@@ -273,13 +298,13 @@ const onCraft = async gltf => {
   window.dispatchEvent(new Event('feisar:model-ready'));
 };
 const onBytes = xhr => {
-  // hosts that compress the GLB send no length: fall back to its known size (~1.9 MB)
-  const total = xhr.total || 1.9e6;
+  // hosts that compress the GLB send no length: fall back to its known size
+  const total = xhr.total || (PHONE ? 7.6e5 : 1.9e6);
   window.dispatchEvent(new CustomEvent('feisar:model-progress', { detail: Math.min(.97, xhr.loaded / total) }));
 };
 // one more try after two seconds; without the craft the scenes show still pictures of it
 (function loadCraft(tries) {
-  new GLTFLoader().load('assets/models/feisar_fx350.glb', onCraft, onBytes, err => {
+  new GLTFLoader().load(PHONE ? 'assets/models/feisar_fx350-phone.glb' : 'assets/models/feisar_fx350.glb', onCraft, onBytes, err => {
     if (tries) return setTimeout(loadCraft, 2000, tries - 1);
     console.error('FEISAR model failed to load', err);
     document.body.classList.add('still'); window.dispatchEvent(new Event('feisar:model-ready'));
@@ -294,15 +319,10 @@ scanGroup.add(scanFrame, scanFill); scanGroup.position.y = .3; scanGroup.visible
 scene.add(scanGroup);
 
 /* ---------------- DOM hooks ---------------- */
-const callouts = [...document.querySelectorAll('.callout')];
-const calloutAnch = [new THREE.Vector3(0, 1.15, .6), new THREE.Vector3(0, .43, -2.8), new THREE.Vector3(1.6, -.1, -2.4), new THREE.Vector3(0, -.42, 1.8)];
-const calloutWin = [[.2, .4], [.25, .42], [.46, .56], [.56, .66]];
 const stories = [...document.querySelectorAll('.story')];
-const storyWin = [[.2, .42], [.46, .66], [.72, .94]];
+const storyWin = [[.2, .42], [.46, .66], [.72, .87]];
 const heroContent = document.getElementById('heroContent');
-const bgType = document.querySelector('.hero__bgtype');
 const roVel = document.getElementById('roVel'), speedo = document.getElementById('heroSpeed');
-const thousands = n => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 
 /* ---------------- sizing ---------------- */
 let W = 0, H = 0, sized = false;
@@ -318,16 +338,21 @@ const resize = () => {
 addEventListener('resize', () => { sized = false; });          // applied by the next frame that draws
 
 /* ---------------- quality ----------------
-   Five steps, each cheaper than the one before. The first choice is made behind the boot screen with timed frames;
+   A few steps, each cheaper than the one before. The first choice is made behind the boot screen with timed frames;
    after that every 3D scene is watched once, for its first second or two. It only ever goes down, so it never flickers. */
-const STEPS = [
+const STEPS = PHONE ? [
+  { px: 2, ao: false, bloom: .5, shadow: 1024, msaa: 2 },
+  { px: 1.5, ao: false, bloom: .5, shadow: 1024, msaa: 2 },
+  { px: 1, ao: false, bloom: .35, shadow: 1024, msaa: 2 },
+  { px: 1, ao: false, bloom: .35, shadow: 512, msaa: 0 },
+] : [
   { px: 1.5, ao: true, bloom: 1, shadow: 2048, msaa: 4 },
   { px: 1, ao: true, bloom: 1, shadow: 2048, msaa: 4 },
   { px: 1, ao: false, bloom: .5, shadow: 2048, msaa: 4 },
   { px: 1, ao: false, bloom: .5, shadow: 1024, msaa: 2 },
   { px: .7, ao: false, bloom: .35, shadow: 1024, msaa: 0 },
 ];
-let level = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 800 ? 2 : 0;       // phones start in the middle
+let level = 0;
 const setLevel = n => {
   level = clamp(n, level, STEPS.length - 1);
   const q = STEPS[level];
@@ -410,9 +435,9 @@ const sampleKeys = p => {
 };
 
 /* ---------------- frame ---------------- */
-const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+const tmp = new THREE.Vector3();
 let last = performance.now(), t = 0, vel = 0, prevZone = null, frameMs = 16, idleT = 0, idleMix = 0;
-let heroBand = null, floorZ = 0, dustZ = 0, lastKick = 0, kickAt = -1e9;
+let heroBand = null, floorZ = 0, deckZ = 0, dustZ = 0, lastKick = 0, kickAt = -1e9;
 const ST = window.FEISAR_STAGE || (window.FEISAR_STAGE = { zone: null, p: 0, boost: 0, kick: 0 });
 const TOP_SPEED = 1632;                                        // km/h, from the engineering model (js/anatomy/model.js)
 let P = 0;                                                     // how far the launch has gone, eased
@@ -420,9 +445,10 @@ let P = 0;                                                     // how far the la
 // the fog begins behind the craft, however far the camera has to stand on a narrow screen
 const haze = (near, far) => { scene.fog.near = near; scene.fog.far = far; };
 
-function project(v) {
-  tmp.copy(v).project(camera);
-  return [(tmp.x * .5 + .5) * W, (-tmp.y * .5 + .5) * H];
+// where the twelve stars of the gate stand on the screen, and how big: main.js lets them fly on from there
+function gateOnScreen() {
+  if (!shipReady || lost || !W) return null;
+  return gateStars.map(o => { o.getWorldPosition(tmp); const r = .46 * 1.3 * o.scale.x / (tmp.distanceTo(camera.position) * Math.tan(camera.fov * Math.PI / 360)) * H / 2; tmp.project(camera); return [(tmp.x * .5 + .5) * W, (-tmp.y * .5 + .5) * H, r]; });
 }
 
 function frame(now) {
@@ -494,27 +520,21 @@ function frame(now) {
   const speedAmt = REDUCED ? 0 : run;
   field.scale.setScalar(1 + Math.sin(t * 2) * .03); field2.rotation.z = t * .4;
   gate.rotation.z = t * .1;
-  gate.children.forEach((s, i) => { if (s.geometry === starGeo) s.rotation.y = t * 1.2 + i; });
+  const through = shipRoot.position.z > GATE_Z - 2;
+  if (through && !flareAt) flareAt = now; else if (!through && P < .8) flareAt = 0;
+  const since = flareAt && !REDUCED ? (now - flareAt) / 1000 : -1;
+  gateStars.forEach((s, i) => { const u = since - i * .03, hit = u > 0 ? Math.min(1, u / .05) * Math.exp(-3.2 * u) : 0; s.rotation.y = t * 1.2 + i + (u > 0 ? (1 - Math.exp(-4 * u)) * Math.PI * 2 : 0); s.scale.setScalar(1 + hit * .7); });
+  starMat.emissiveIntensity = .62 + (since > 0 ? 1.6 * Math.exp(-2.6 * since) : 0);
   floorZ = (floorZ + dt * speedAmt * 34) % 2; grid.position.z = -floorZ;                   // the floor stands still while the craft does
+  deckZ = (deckZ + dt * speedAmt * 34 / DECK_L) % 1; deckMap.offset.y = -deckZ; deck.scale.x = lerp(.72, 1, smooth(.4, .7, P));
   dustZ = (dustZ + dt * life * (.6 + speedAmt * 20)) % 35; dust.position.z = -dustZ;
   updateLines(speedAmt, dt);
 
   heroContent.style.opacity = 1 - smooth(.04, .13, P);
   heroContent.style.transform = `translateY(${wide ? -46 : 0}%) translateX(${-smooth(.04, .14, P) * 80}px)`;
-  if (bgType) bgType.style.transform = `translateY(-50%) translateX(${-P * 30}vw)`;
-  callouts.forEach((el, i) => {
-    const o = win(P, calloutWin[i][0], calloutWin[i][1], .03);
-    if (o < .01 && !el._on) return;
-    el._on = o >= .01; el.style.opacity = o;
-    tmp2.copy(calloutAnch[i]).applyMatrix4(ship.matrixWorld);
-    const [x, y] = project(tmp2);
-    const flip = x > W * .55;
-    el.classList.toggle('flip', flip);
-    el.style.transform = `translate(${x}px, ${y}px)${flip ? ' translateX(-100%)' : ''}`;
-  });
   stories.forEach((el, i) => { const o = win(P, storyWin[i][0], storyWin[i][1], .035); if (o < .01 && !el._on) return; el._on = o >= .01; el.style.opacity = o; el.style.transform = `translateY(${(1 - o) * 30}px)`; });
-  put(roVel, thousands(Math.round(TOP_SPEED * run)));
-  speedo.style.opacity = smooth(.5, .56, P);                   // the read-out belongs to the flight
+  put(roVel, Math.round(TOP_SPEED * run));
+  speedo.style.opacity = smooth(.66, .7, P);                   // painted over the deck once the camera stands behind the craft
 
   // post fx
   fx.uniforms.uTime.value = t;

@@ -5,7 +5,7 @@
 window.FEISAR = (() => {
   const IMG = 'assets/ships/';
 
-  // small: width in pixels of a picture that is too small to be enlarged; it is shown as a print from the archive
+  // dots: of the oldest craft only small pictures exist, so they are printed as dots of one colour (tools/archive_prints.py)
   const SHIPS = [
     {
       id: 'speed', code: 'AGRC-S', name: 'FEISAR Speed', league: 'AGRC', year: 2048, game: 'Wipeout 2048', cls: 'Speed class',
@@ -41,7 +41,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'ls5600', code: 'LS-5600', name: 'LS-5600 Mk.IV', league: 'F3600', year: 2052, game: 'Wipeout', cls: 'F3600 League',
-      img: IMG + 'ls5600.webp', small: 320,
+      img: IMG + 'ls5600-dots.webp', dots: true,
       desc: 'Twin side-mounted mid-size engines with enhanced quad fins. The slowest craft of its season, and the most powerful engine on the grid.',
       stats: [['Speed', 3, 10], ['Thrust', 8, 10], ['Handling', 10, 10], ['Shield', 3, 10]],
       tech: [['Engine', 'Syrus 2800 Mk.II'], ['Configuration', '2 × 1,400 bhp · super reheat'], ['Stabilisers', 'Pro-Am SR320'], ['Braking', 'Airflow 220 SRBS'], ['Weapons', 'FEISAR 4 Armacall Computer']],
@@ -49,7 +49,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'f5000', code: 'F5000', name: 'FEISAR F5000', league: 'F5000', year: 2097, game: 'Wipeout 2097 · Wipeout 64', cls: 'F5000 League',
-      img: IMG + 'f5000.webp', small: 230,
+      img: IMG + 'f5000-dots.webp', dots: true,
       desc: 'Excellent turning ability and easy to control. Most circuits can be flown without touching the airbrakes.',
       stats: [['Speed', 3, 10], ['Thrust', 6, 10], ['Handling', 7, 10], ['Shield', 6, 10]],
       tech: [['Aerodynamics', '7 / 10'], ['Hull', 'Single-hull design'], ['Rating', 'Beginner']],
@@ -57,7 +57,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'f7200', code: 'F7200', name: 'FEISAR F7200', league: 'F7200', year: 2116, game: 'Wipeout 3', cls: 'F7200 League',
-      img: IMG + 'f7200.webp', small: 260,
+      img: IMG + 'f7200-dots.webp', dots: true,
       desc: 'The strongest thrust of all and shields equal to the toughest on the grid. Off the mark so quickly a wall barely slows it.',
       stats: [['Speed', 1, 5], ['Thrust', 5, 5], ['Handling', 4, 5], ['Shield', 4, 5]],
       tech: [['Thrust', 'Class leading'], ['Shield', 'Joint strongest, F7200'], ['Rating', 'Beginner']],
@@ -65,7 +65,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'ls59', code: 'LS-59', name: 'LS-59', league: 'F9000', year: 2160, game: 'Wipeout Fusion', cls: 'F9000 League',
-      img: IMG + 'ls59.webp', small: 260, champion: true,
+      img: IMG + 'ls59-dots.webp', dots: true, champion: true,
       desc: 'Excellent lateral stability engineering. The craft that carried Daniel Johnson and FEISAR to the 2164 AG Racing League title.',
       stats: [['Speed', 5, 6], ['Thrust', 3, 6], ['Handling', 5, 6], ['Shield', 5, 6]],
       tech: [['Engine', '1800 RamJet Special™'], ['Stabilisers', 'Levitron Technology Corp. V100'], ['Braking', 'Air-Flow Research 44'], ['Weapons', 'Armacall VII'], ['Shield', 'Garrett VR-7'], ['Top speed', '1,062 → 1,572 km/h'], ['Mass', '1,187 kg']],
@@ -73,7 +73,7 @@ window.FEISAR = (() => {
     },
     {
       id: 'fx300', code: 'FX300', name: 'FEISAR FX300', league: 'FX300', year: 2197, game: 'Wipeout Pure', cls: 'FX300 League',
-      img: IMG + 'fx300.webp', small: 260,
+      img: IMG + 'fx300-dots.webp', dots: true,
       desc: 'You know where you are with a FEISAR. A benchmark combination of agility and reliability, tested in late 2196.',
       stats: [['Speed', 2, 5], ['Thrust', 4, 5], ['Handling', 5, 5], ['Shield', 3, 5]],
       tech: [['Development', '2194 — 2196'], ['Chassis', 'Agile · high thrust'], ['Best for', 'Technical circuits']],
@@ -84,7 +84,8 @@ window.FEISAR = (() => {
       img: IMG + 'fx350-craft.webp',
       desc: 'The best-handling race chassis of the FX350 and FX400 series. Four field emitters hold its 1,262 kg at 1.2 metres above the track, and it turns in before you have finished asking.',
       stats: [['Speed', 7, 10], ['Thrust', 8, 10], ['Handling', 10, 10], ['Shield', 8, 10]],
-      tech: [['Design', 'Torino, Italy'], ['Engineering', 'Västerås, Sweden'], ['Composites', 'Barcelona, Catalan Republic'], ['Thrust', 'Syrus chambers · 78 kN'], ['Top speed', '1,632 km/h'], ['Mass', '1,262 kg'], ['Galactic engineer', 'Nyla Ostrander-Vey']],
+      tech: [['Design', 'Torino, Italy'], ['Engineering', 'Västerås, Sweden'], ['Composites', 'Barcelona, Catalan Republic'], ['Thrust', 'Syrus chambers · 78 kN'], ['Top speed', '1,632 km/h'], ['Mass', '1,262 kg'], ['Balance', 'Tru-Fly™ core']],
+      size: ['9.6 m', '4.03 m', '1.89 m'],                         // drawn as a plan from three sides
       pilots: ['Riley Webb'], price: 524000000,
     },
     {
@@ -113,15 +114,33 @@ window.FEISAR = (() => {
     { city: 'Athens', land: 'Greece', lon: 23.73, lat: 37.98, left: true, part: 'shield', makes: 'Shield', text: 'A skin of charged air around the craft. It takes the hit instead of the hull.' },
   ];
 
-  // helmet: colours of the shell, its stripe and its lower edge, from the livery of the craft
+  // the star outside the twelve: only for those who look for it
+  const LEFT = { city: 'London', land: 'United Kingdom', lon: -0.13, lat: 51.51, makes: 'Nothing', text: 'Left us to bring back Icaras. We kept the seat warm.' };
+
+  // livery: the colours of the craft each of them flew: ground, edge and band
   const PILOTS = [
-    { name: 'Ami Nakajima', league: 'AGRC', years: '2048 — 2050', note: 'AGRC lead pilot', ship: 'agility', result: 'Flew the Speed, the Agility and the Fighter', helmet: ['#f2d21b', '#1c7fa6', '#20242c'] },
-    { name: 'Sofia de la Rente', league: 'F3600', years: '2052', note: 'LS-5600 Mk.IV', ship: 'ls5600', result: 'Opened the F3600 years', helmet: ['#1f1a8c', '#e8d81f', '#d0137c'] },
-    { name: 'Paul Jackson', league: 'F3600', years: '2052', note: 'LS-5600 Mk.IV', ship: 'ls5600', result: 'Opened the F3600 years', helmet: ['#e8d81f', '#d0137c', '#1f1a8c'] },
-    { name: 'Carlos Beneto', league: 'F9000', years: '2160 — 2164', note: '"I am the real lead pilot"', ship: 'ls59', result: 'In the team that won the 2164 title', helmet: ['#23439a', '#e3c51d', '#14224d'] },
-    { name: 'Daniel Johnson', league: 'F9000', years: '2160 — 2164', note: '2164 Pilots\' Champion', gold: true, ship: 'ls59', result: '1st · AG Racing League 2164', helmet: ['#ffcc00', '#ffffff', '#0a1530'] },
-    { name: 'Riley Webb', league: 'FX400', years: '2207', note: 'Races the FX350 and the FX400', ship: 'fx350', result: 'Flies the craft you can launch here', helmet: ['#2f9fe0', '#ffffff', '#f2b51d'] },
+    { name: 'Ami Nakajima', league: 'AGRC', years: '2048 to 2050', ship: 'agility', note: 'First name on the wall', text: 'Raced all three: the Speed, the Agility and the Fighter.', livery: ['#f2d21b', '#ffffff', '#1c7fa6'] },
+    { name: 'Sofia de la Rente', league: 'F3600', years: '2052', ship: 'ls5600', note: 'Once round the world, non-stop', text: 'The first woman to do it in an anti-gravity craft.', livery: ['#241d9c', '#e8d81f', '#d0137c'] },
+    { name: 'Paul Jackson', league: 'F3600', years: '2052', ship: 'ls5600', note: 'The other LS-5600', text: 'Flew the slowest craft of its season, and took the corners faster than anyone.', livery: ['#e8d81f', '#d0137c', '#1f1a8c'] },
+    { name: 'Carlos Beneto', league: 'F9000', years: '2160 to 2164', ship: 'ls59', note: '17 medals. None of them gold', text: '“I am the lead and will be for all recorded time.” He was second pilot.', livery: ['#23439a', '#e3c51d', '#122049'] },
+    { name: 'Daniel Johnson', league: 'F9000', years: '2160 to 2164', ship: 'ls59', note: 'Rookie in 2160. Champion in 2164', text: 'The pilot who brought the title home to Europe.', livery: ['#ffcc00', '#ffffff', '#0047bb'] },
+    { name: 'Riley Webb', league: 'FX400', years: '2207', ship: 'fx350', note: 'Pilot and team boss', text: 'Gives the orders, then flies them. In the craft you launched here.', livery: ['#2f9fe0', '#ffffff', '#f2b51d'] },
   ];
 
-  return { SHIPS, HQS, PILOTS };
+  // research, year by year: billions of euros, what they bought, and where to see it (part: js/anatomy/systems.js, ship: the spec sheet)
+  const YEARS = [
+    { bn: 9.4, text: 'Racing is back, and so are we: the FX300 starts its first season.', ship: 'fx300' },
+    { bn: 10.1, text: 'Vienna spins up the balance wheel: 700 turns a second, in a vacuum.', part: 'core' },
+    { bn: 10.8, text: 'Toulouse fuses hydrogen and boron. No radioactive waste.', part: 'thrust' },
+    { bn: 11.6, text: 'Frankfurt keeps a coil at −233 °C, right beside the engine.', part: 'thermal' },
+    { bn: 12.9, text: 'Magnets squeeze the air on its way in. No blades, nothing to break.', part: 'intake' },
+    { bn: 13.8, text: 'Three computers vote on every move, 4,000 times a second.', part: 'armacall' },
+    { bn: 15.1, text: 'Trim coils correct the nose 400 times a second.', part: 'trim' },
+    { bn: 16.4, text: 'Barcelona puts the outer coils inside the wings.', part: 'pods' },
+    { bn: 17.2, text: 'Lisbon seals the pilot cell. The craft may break. The pilot may not.', part: 'cell' },
+    { bn: 18.7, text: 'Athens brings a broken shield back in two seconds.', part: 'shield' },
+    { bn: 21.3, text: 'All of it in one craft: the FX350. Handling, ten out of ten.', ship: 'fx350' },
+  ].map((y, i) => ({ year: 2197 + i, ...y }));
+
+  return { SHIPS, HQS, LEFT, PILOTS, YEARS };
 })();
