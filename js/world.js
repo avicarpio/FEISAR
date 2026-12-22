@@ -215,6 +215,9 @@ const EXPLODE = [
 
 new GLTFLoader().load('assets/models/feisar_fx350.glb', async gltf => {
   const root = gltf.scene;
+  // the anatomy scene opens the same craft: keep a copy at rest, with its own materials and the same textures
+  const atRest = root.clone(true); atRest.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
+  window.FEISAR_WORLD = { renderer, model: atRest };
   await applyLivery(root, renderer);
   ship.add(root);
   root.updateMatrixWorld(true);
@@ -447,13 +450,13 @@ const engIntro = document.querySelector('.eng__intro');
 let W = 0, H = 0;
 const resize = () => {
   W = innerWidth; H = innerHeight;
-  renderer.setSize(W, H, false);
+  renderer.setPixelRatio(DPR); renderer.setSize(W, H, false);
   composer.setSize(W, H);
   gtao.setSize(W * DPR, H * DPR);
   bloom.resolution.set(W, H);
   camera.aspect = W / H; camera.updateProjectionMatrix();
 };
-addEventListener('resize', resize); resize();
+addEventListener('resize', () => { if (ST.zone !== 'anatomy') resize(); }); resize();
 
 const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
 addEventListener('pointermove', e => { mouse.x = e.clientX / innerWidth - .5; mouse.y = e.clientY / innerHeight - .5; });
@@ -516,7 +519,7 @@ function frame(now) {
   if (igniteT < 0 && shipReady && (window.FEISAR_IGNITED || now > 12000)) ignite();
   // ignition reveal
   if (igniteT >= 0 && !revealDone) {
-    igniteT = (now - igniteAt) / 1000;
+    igniteT = Math.max(0, now - igniteAt) / 1000;                  // the frame clock can be a hair behind: never let it restart
     const k = smooth(.15, 2.9, igniteT);
     REVEAL.value = lerp(5.6, -3.9, k);
     scanGroup.visible = k > 0 && k < 1;
@@ -544,6 +547,8 @@ function frame(now) {
   const name = ST.zone;
   canvas.style.opacity = name ? 1 : 0;
   if (!name || !shipReady) return;
+  if (name === 'anatomy') { prevZone = name; window.FEISAR_ANATOMY?.frame(now); return; }   // js/anatomy draws this one
+  if (prevZone === 'anatomy') resize();                                                      // and may have used another canvas size
   const p = ST.p;
   if (name !== prevZone) pSm[name] = p;
   pSm[name] = lerp(pSm[name], p, 1 - Math.pow(.004, dt));

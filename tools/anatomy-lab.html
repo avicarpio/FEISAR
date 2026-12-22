@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><title>Anatomy lab</title>
+<!-- Development view of the anatomy models (not deployed).
+     ?only=core,thrust  just these assemblies · sys=core also load parts/core.js · open=1 skin off · skin=0 no skin · az, el (degrees), dist, x, y, z (what to look at) · field=1 · sel=core · route=1 lay the lines again (see anatomy-route.js) · envelope=1 magenta test: systems that poke through the closed skin -->
+<style>html,body{margin:0;height:100%;background:#f4f7fb;font:12px monospace}canvas{position:fixed;inset:0;width:100%;height:100%}#t{position:fixed;left:8px;bottom:8px;white-space:pre}</style>
+<canvas id="c"></canvas><div id="t"></div>
+<script type="importmap">{"imports":{"three":"/assets/vendor/three/three.module.min.js","three/addons/":"/assets/vendor/three/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Stage, U } from '/js/anatomy/stage.js';
+import { Craft } from '/js/anatomy/craft.js';
+import { PARTS } from '/js/anatomy/kit.js';
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+const SYSTEMS = [...(await import('/js/anatomy/systems.js')).SYSTEMS];
+for (const f of (q.get('sys') || '').split(',').filter(Boolean)) for (const [k, fn] of Object.entries(await import(`/js/anatomy/parts/${f}.js?${Date.now()}`))) if (/^build/.test(k) && k !== 'buildStand') { const id = k.slice(5).toLowerCase(), i = SYSTEMS.findIndex(s => s.id === id), e = { ...(SYSTEMS[i] || { id, name: id }), build: fn }; i < 0 ? SYSTEMS.push(e) : (SYSTEMS[i] = e); }
+const stage = new Stage({ canvas: document.getElementById('c') }), craft = new Craft(stage);
+await document.fonts.ready;
+const gltf = await new GLTFLoader().loadAsync('/assets/models/feisar_fx350.glb');
+const t0 = performance.now(); await craft.build(gltf.scene, SYSTEMS, { only: q.get('only')?.split(','), quality: num('quality', 1) });
+if (q.get('skin') === '0') for (const p of Object.values(craft.panel)) p.g.scale.setScalar(1e-4);
+if (q.get('hide')) for (const id of q.get('hide').split(',')) { const g = craft.panel[id]?.g || craft.asm[id]?.g; if (g) g.visible = false; }
+if (num('open', 0)) craft.setOpen(true); if (q.get('sel')) craft.select(q.get('sel')); if (num('field', 0)) craft.setField(true);
+if (num('envelope', 0)) for (const A of Object.values(craft.asm)) for (const m of A.g.children) { m.material = new THREE.MeshBasicMaterial({ color: 0xff00ff }); m.material.onBeforeCompile = s => { s.fragmentShader = 'layout(location = 1) out highp vec4 gInfo;\n' + s.fragmentShader.replace('#include <dithering_fragment>', 'gInfo = vec4(0.);'); }; }
+const cam = stage.camera, az = num('az', 52.6) * Math.PI / 180, el = num('el', 24.9) * Math.PI / 180, d = num('dist', 30), T = new THREE.Vector3(num('x', 0), num('y', .3), num('z', .85));
+const view = () => { stage.setSize(innerWidth, innerHeight, num('ss', 2) * devicePixelRatio); cam.position.set(T.x + Math.sin(az) * Math.cos(el) * d, T.y + Math.sin(el) * d, T.z + Math.cos(az) * Math.cos(el) * d); cam.lookAt(T); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); stage.focus = d; };
+view(); addEventListener('resize', view);
+for (let i = 0; i < 400; i++) craft.update(1 / 60);
+stage.render({ shadows: true, front: craft.front() });
+window.LAB = { stage, craft, PARTS, U, THREE, ready: !num('route', 0) };
+const tris = Object.values(craft.asm).reduce((n, A) => n + A.tris, 0);
+document.getElementById('t').textContent = `${Object.values(craft.asm).map(A => `${A.sys.id} ${A.tris} tris ${A.ms.toFixed(0)} ms parts ${A.ids[1] - A.ids[0]} box ${A.box.min.toArray().map(v => v.toFixed(2))} → ${A.box.max.toArray().map(v => v.toFixed(2))}`).join('\n')}\ntotal ${tris} tris, build ${(performance.now() - t0).toFixed(0)} ms`;
+if (num('route', 0)) { const { layLines } = await import('./anatomy-route.js'), r = await layLines(window.LAB); window.LINES = r; document.getElementById('t').textContent = r.log.join('\n') + '\n\n' + r.text; }
+if (q.has('clean')) document.getElementById('t').hidden = true;
+window.LAB.ready = true; document.title = 'ready';
+</script>

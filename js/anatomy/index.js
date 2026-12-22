@@ -1,0 +1,242 @@
+/* ==========================================================
+   FEISAR anatomy — the scene
+   Runs inside the site's own canvas (world.js hands it the frame while #anatomy is open).
+   It moves by itself once, on arrival; after that only the visitor moves it. Hover previews, a click decides,
+   and choosing a system always does three things: the camera goes there, the rest fades, the card explains it.
+   ========================================================== */
+import * as THREE from 'three';
+import { Stage, U } from './stage.js';
+import { Craft } from './craft.js';
+import { PARTS } from './kit.js';
+import { SYSTEMS, CHAPTERS } from './systems.js';
+import * as M from './model.js';
+
+const $ = (s, el) => el.querySelector(s), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), RAD = Math.PI / 180;
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const HOME = { az: 52.6, el: 24.9 }, HOLD = 2.4, MAX_ZOOM = 11;
+const byId = Object.fromEntries(SYSTEMS.map(s => [s.id, s]));
+const KEY = ['cell', 'core', 'bank', 'thrust', 'emitters', 'armacall', 'sensors', 'intake'];      // labelled when nothing is chosen
+
+export class Anatomy {
+  constructor(section, world) {
+    this.section = section; this.world = world; this.built = false; this.active = false; this.dirty = 9;
+    this.cam = { az: HOME.az, el: HOME.el, zoom: 1, x: 0, y: .25, z: .85 }; this.goal = { ...this.cam }; this.vel = {};
+    this.sel = null; this.chapter = null; this.hover = 0; this.touched = false; this.t = 0; this.last = 0; this.pointer = { x: -1, y: -1, kind: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse' };
+    this.scale = null; this.times = [];
+    this.dom(); this.inputs();
+  }
+
+  /* ---------------- building ---------------- */
+  /** model everything, a slice at a time; safe to call early (idle time) */
+  prepare() {
+    if (this.flat) return Promise.resolve();
+    return this.ready ??= (async () => {
+      const phone = innerWidth < 760 || this.pointer.kind === 'touch' && Math.min(screen.width, screen.height) < 800, tier = phone ? 'low' : 'high'; this.tier = tier;
+      this.stage = new Stage({ renderer: this.world.renderer, tier }); this.stage.onrestore = () => { this.dirty = 9; }; this.craft = new Craft(this.stage);
+      this.scale = phone ? Math.min(devicePixelRatio || 1, 2) : clamp((devicePixelRatio || 1) * 1.5, 1, 2);
+      try { await document.fonts.ready; } catch { /* labels fall back */ }
+      await this.craft.build(this.world.model, SYSTEMS, { quality: phone ? .4 : 1, progress: p => this.section.style.setProperty('--built', p) });
+      const spots = [2.11, .55, -1.64, -1.64], xs = [0, 0, 1.12, -1.12]; this.stage.floor.material.userData.spots.value.forEach((v, i) => v.set(xs[i], spots[i], i < 2 ? .75 : .5, 0));
+      this.home(); this.built = true; this.section.classList.add('is-built'); this.layout(); Object.assign(this.cam, this.goal); this.dirty = 9;
+      if (this.active) this.arrive();
+    })();
+  }
+
+  /** no 3D on this machine: a still picture, but every chapter and system can still be read */
+  flatten() {
+    const no = () => {}; this.flat = true; this.craft = { asm: {}, panel: {}, isOpen: true, field: false, setOpen: no, setField: no, select: no, group: no, snap: no };
+    this.section.classList.add('no-3d'); this.built = true; this.active = true; this.phase = null; this.ui(); return this;
+  }
+
+  /* ---------------- scene life ---------------- */
+  enter() { this.active = true; this.coast = true; this.t = 0; this.last = 0; this.touched = false; this.reset(); if (this.flat) return; this.prepare().catch(e => { console.error('anatomy', e); this.flatten(); }); if (this.built) this.arrive(); }
+  leave() { this.active = false; this.tour(false); this.phase = null; this.tip(null); if (this.built) { this.reset(); if (!this.flat) { this.craft.snap(); this.stage.rest(); } } }
+  reset() { this.sel = this.chapter = null; this.home(); Object.assign(this.cam, this.goal); this.vel = {}; if (this.craft) { this.craft.select(null); this.craft.setOpen(false); this.craft.setField(false); this.craft.brakeOn = false; } this.ui(); }
+  arrive() { this.layout(); this.phase = 'hold'; this.phaseT = 0; this.dirty = 9; if (REDUCED) { this.craft.setOpen(true); this.phase = null; this.ui(); } }
+  /** anything the visitor does ends the arrival */
+  touch() { this.touched = true; this.phase = null; this.dirty = Math.max(this.dirty, 2); }
+
+  /* ---------------- commands ---------------- */
+  open(on = !this.craft.isOpen) { if (!this.built) return; if (!on) { this.select(null); this.pick(null); } this.craft.setOpen(on); this.home(); this.ui(); }
+  field(on = !this.craft.field) { if (!this.built) return; this.craft.setField(on); this.ui(); }
+  /** choose a chapter: its systems keep their colour, the rest pales */
+  pick(id) { if (!this.built) return; this.chapter = this.chapter === id ? null : id; if (this.chapter) this.craft.setOpen(true); this.sel = null; this.craft.select(null); this.craft.group(this.chapter ? SYSTEMS.filter(s => s.ch === id).map(s => s.id) : null); this.home(); this.ui(); }
+  select(id, { keepTour = false } = {}) {
+    if (!this.built) return; if (!keepTour) this.tour(false);
+    this.sel = id && byId[id] ? id : null; const s = byId[this.sel];
+    if (s) { this.craft.setOpen(true); this.frame_(s); } else this.home();
+    this.craft.group(this.chapter && !s ? SYSTEMS.filter(q => q.ch === this.chapter).map(q => q.id) : null); this.craft.select(this.sel); this.craft.brakeOn = this.sel === 'pods'; this.hover = 0; this.tip(null); this.ui();
+  }
+  step(d, opt) { const i = SYSTEMS.findIndex(s => s.id === this.sel); this.select(SYSTEMS[(i + d + SYSTEMS.length) % SYSTEMS.length].id, opt); }
+  tour(on) { this.touring = on; this.tourT = 0; if (on) { this.touch(); this.step(this.sel ? 1 : 0 - SYSTEMS.findIndex(s => s.id === this.sel), { keepTour: true }); } this.ui(); }
+
+  /* ---------------- camera ---------------- */
+  /** the part of the screen the drawing may use, in CSS pixels */
+  region() {
+    const w = innerWidth, h = innerHeight;
+    if (w <= 900) return w > h ? { x: w * .44, y: 54, w: w * .56, h: h - 118 } : { x: 0, y: 112, w, h: h * .4 };
+    const left = Math.min(Math.max(w * .3, 392), 500); return { x: left, y: 96, w: w - left - 24, h: h - 96 - 118 };
+  }
+  layout() {
+    if (!this.built || this.flat) return; const w = innerWidth, h = innerHeight; this.w = w; this.h = h;
+    this.stage.setSize(w, h, this.scale); const r = this.R = this.region(), c = this.stage.camera; c.aspect = w / h;
+    c.setViewOffset(w, h, w / 2 - (r.x + r.w / 2), h / 2 - (r.y + r.h / 2), w, h); this.fit = this.measure(this.craft.isOpen); this.dirty = Math.max(this.dirty, 3);
+  }
+  /** units per pixel and centre that show the whole craft in the region */
+  measure(open) {
+    const box = open ? [[-1.72, 3.45], [-.7, 1.75], [-3.3, 6.7]] : [[-1.75, 1.75], [-.7, 1.2], [-3.3, 5]], [u, v] = this.axes(HOME.az, HOME.el); let a = [9, 9], b = [-9, -9];
+    for (const x of box[0]) for (const y of box[1]) for (const z of box[2]) { if (open && x > 2 && (y > .8 || z > 2.9) || open && z > 5 && y > 1) continue; const p = new THREE.Vector3(x, y, z), q = [p.dot(u), p.dot(v)]; for (const i of [0, 1]) { a[i] = Math.min(a[i], q[i]); b[i] = Math.max(b[i], q[i]); } }
+    const s = Math.max((b[0] - a[0]) / (this.R.w * .93), (b[1] - a[1]) / (this.R.h * .9)), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = new THREE.Vector3().crossVectors(u, v);
+    const mid = new THREE.Vector3(0, .2, .85), t = u.clone().multiplyScalar(c[0]).addScaledVector(v, c[1]).addScaledVector(n, mid.dot(n)); return { s, t };
+  }
+  axes(az, el) { const a = az * RAD, e = el * RAD; return [new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), new THREE.Vector3(-Math.sin(a) * Math.sin(e), Math.cos(e), -Math.cos(a) * Math.sin(e))]; }
+  home() { if (this.R) this.fit = this.measure(this.craft?.isOpen); const t = this.fit?.t || new THREE.Vector3(0, .25, .85); this.goal = { az: HOME.az, el: HOME.el, zoom: 1, x: t.x, y: t.y, z: t.z }; this.dirty = Math.max(this.dirty, 2); }
+  frame_(s) {
+    if (this.flat) return;
+    const A = this.craft.asm[s.id], P = s.panel && this.craft.panel[s.panel], v = this.craft.isOpen && s.openView || s.view, c = (P ? new THREE.Box3().setFromObject(P.g).getCenter(new THREE.Vector3()) : A.focus.clone()); if (!P) c.add(new THREE.Vector3(...(s.lift || [0, 0, 0])));
+    const phone = innerWidth <= 900; this.goal = { az: v[0], el: v[1], zoom: v[2] * (phone ? .8 : 1), x: c.x, y: c.y, z: c.z }; this.dirty = Math.max(this.dirty, 2);
+  }
+  zoomBy(f, at) {
+    const g = this.goal, z = clamp(g.zoom * f, 1, MAX_ZOOM), k = 1 - g.zoom / z; if (at && this.R) { const [u, v] = this.axes(g.az, g.el), un = this.fit.s / g.zoom, dx = at.x - (this.R.x + this.R.w / 2), dy = at.y - (this.R.y + this.R.h / 2); g.x += (u.x * dx - v.x * dy) * un * k; g.y += (u.y * dx - v.y * dy) * un * k; g.z += (u.z * dx - v.z * dy) * un * k; }
+    g.zoom = z; if (z <= 1.001 && !this.sel) { const t = this.fit.t; Object.assign(g, { x: t.x, y: t.y, z: t.z }); } this.keep(); this.dirty = Math.max(this.dirty, 2); this.ui();
+  }
+  pan(dx, dy) { const g = this.goal, [u, v] = this.axes(g.az, g.el), un = this.fit.s / g.zoom; for (const k of 'xyz') g[k] += (-u[k] * dx + v[k] * dy) * un; this.keep(); }
+  turn(dx, dy) { const g = this.goal; g.az -= dx * .32; g.el = clamp(g.el + dy * .26, -22, 78); }
+  keep() { const g = this.goal; g.x = clamp(g.x, -2, 3); g.y = clamp(g.y, -1, 2); g.z = clamp(g.z, -3.6, 5.6); }
+
+  /* ---------------- frame (called by world.js) ---------------- */
+  frame(now) {
+    if (!this.active || !this.built || this.flat) return;
+    const dt = Math.min((now - (this.last || now)) / 1000, .1); this.last = now; this.t += dt;
+    if (innerWidth !== this.w || innerHeight !== this.h) { this.layout(); if (!this.sel && this.goal.zoom <= 1.001) this.home(); }
+    if (this.phase === 'hold' && (this.phaseT += dt) > HOLD) { this.phase = null; this.craft.setOpen(true); this.home(); this.ui(); }
+    if (this.touring && (this.tourT += dt) > 6) { this.tourT = 0; this.step(1, { keepTour: true }); }
+    // camera: critically damped towards its goal
+    let cam = false; const w = this.dragging ? 16 : 5.2; let daz = this.goal.az - this.cam.az; if (Math.abs(daz) > 180) this.cam.az += Math.sign(daz) * 360;
+    for (const k of ['az', 'el', 'zoom', 'x', 'y', 'z']) { const log = k === 'zoom', s = log ? Math.log(this.cam[k]) : this.cam[k], g = log ? Math.log(this.goal[k]) : this.goal[k]; let v = this.vel[k] || 0, x = s; const n = 3, h = dt / n; for (let i = 0; i < n; i++) { v += (w * w * (g - x) - 2 * w * v) * h; x += v * h; } const eps = k === 'az' || k === 'el' ? .01 : 2e-4; if (REDUCED || Math.abs(g - x) < eps && Math.abs(v) < eps * 4) { if (x !== g || s !== g) cam = cam || Math.abs(s - g) > eps * .1; x = g; v = 0; } else cam = true; this.vel[k] = v; this.cam[k] = log ? Math.exp(x) : x; }
+    const { moving, geo } = this.craft.update(dt, { calm: REDUCED });
+    if (cam || moving) this.dirty = Math.max(this.dirty, 2);
+    if (this.dirty > 0) { this.dirty--; this.place(); const t0 = performance.now(); const slow = this.tier === 'low' && !moving; this.stage.render({ shadows: geo && (!slow || !(this.beat = ((this.beat || 0) + 1) % 5)) || this.dirty > 6, front: this.craft.front() }); this.tune(dt, performance.now() - t0); this.tags(); }
+    this.probe(now);
+  }
+  place() {
+    const c = this.stage.camera, { az, el, zoom, x, y, z } = this.cam, d = this.fit.s * this.h / (2 * Math.tan(c.fov * RAD / 2)), a = az * RAD, e = el * RAD, rise = this.craft.rise || 0;
+    const T = this.eye ??= new THREE.Vector3(); T.set(x, y + rise * (zoom > 1.2 ? 1 : .35), z); c.zoom = zoom; c.position.set(T.x + Math.sin(a) * Math.cos(e) * d, T.y + Math.sin(e) * d, T.z + Math.cos(a) * Math.cos(e) * d); c.lookAt(T); c.near = Math.max(1, d - 12); c.far = d + 24; c.updateProjectionMatrix(); c.updateMatrixWorld(); this.stage.focus = d / zoom;
+    this.stage.floor.visible = el > 1.5;
+  }
+  /** slower machines get fewer pixels, not fewer frames; after ten quiet seconds the sharper picture gets one more chance */
+  tune(dt) {
+    if (dt <= 0 || document.hidden || this.fixed) return; this.times.push(dt); if (this.times.length < 36) return;
+    const m = this.times.sort((a, b) => a - b)[18]; this.times = []; this.top ??= this.scale;
+    if (m > .026) { this.quiet = 0; if (this.tried) this.top = this.scale * .78; if (this.scale > .8) { this.scale = Math.max(.75, this.scale * .78); this.layout(); } }
+    else if (this.scale < this.top && m < .0178 && (this.quiet = (this.quiet || 0) + 1) > 16) { this.quiet = 0; this.tried = true; this.scale = Math.min(this.top, this.scale / .78); this.layout(); }
+  }
+
+  /* ---------------- pointing ---------------- */
+  /** what is under the pointer: small systems win over the hull */
+  under(x, y) { const id = this.stage.pick(x, y); return id; }
+  systemOf(pid) { for (const [id, A] of Object.entries(this.craft.asm)) if (pid >= A.ids[0] && pid <= A.ids[1]) return id; const p = PARTS[pid]; return p && p.asm === 'hull' ? (p.name.startsWith('Canopy') ? 'canopy' : p.name.includes('outrigger') ? 'outriggers' : p.name.includes('airbrake') ? 'pods' : 'keel') : p && byId[p.asm] ? p.asm : null; }
+  probe(now) {
+    const p = this.pointer; if (!p.moved || this.dragging || now - (p.t || 0) < 60) return; p.t = now; p.moved = false;
+    const pid = p.inside ? this.under(p.x, p.y) : 0; if (pid === this.hover) { this.tip(pid); return; } this.hover = pid; this.dirty = Math.max(this.dirty, 1); this.tip(pid);
+  }
+  tip(pid) {
+    const el = this.el.tip, near = this.cam.zoom > 1.7 || this.sel, sys = pid ? this.systemOf(pid) : null, s = byId[sys], part = pid && PARTS[pid];
+    if (!s || !this.craft) { el.classList.remove('on'); U.uHover.value.set(-1, -1); this.section.classList.remove('can-pick'); return; }
+    const A = this.craft.asm[sys]; near ? U.uHover.value.set(pid - .5, pid + .5) : A && U.uHover.value.set(part.asm === 'hull' ? pid - .5 : A.ids[0] - .5, part.asm === 'hull' ? pid + .5 : A.ids[1] + .5);
+    this.section.classList.toggle('can-pick', !(near && this.sel === sys));
+    const name = near && part.name ? part.name : s.name, note = near && part.name ? part.note : this.craft.isOpen ? '' : 'Click to open the craft';
+    if (el.dataset.k !== name) { el.dataset.k = name; $('b', el).textContent = name; $('span', el).textContent = note || (near ? s.name : ''); }
+    const x = clamp(this.pointer.x + 18, 8, innerWidth - 300), y = clamp(this.pointer.y + 20, 90, innerHeight - 150); el.style.transform = `translate(${x}px, ${y}px)`; el.classList.toggle('on', this.pointer.kind === 'mouse' && !this.dragging);
+  }
+
+  /* ---------------- labels on the drawing ---------------- */
+  tags() {
+    const show = this.craft.isOpen && !this.sel && this.cam.zoom < 1.9 && this.craft.openness() > .82, phone = innerWidth <= 900, want = !show ? [] : this.chapter ? SYSTEMS.filter(s => s.ch === this.chapter) : phone ? [] : KEY.filter(k => !(k === 'bank' && (this.w < 1200 || this.h < 820) || k === 'intake' && this.w < 1200)).map(k => byId[k]);
+    const c = this.stage.camera, R = this.R, list = [], v = this.tmp ??= new THREE.Vector3();
+    for (const s of SYSTEMS) {
+      const t = this.el.tag[s.id], on = want.includes(s) && !!this.craft.asm[s.id]; t.el.classList.toggle('on', on); t.line.classList.toggle('on', on); t.dot.classList.toggle('on', on); if (!on) continue;
+      const A = this.craft.asm[s.id], P = s.panel && this.craft.panel[s.panel]; if (P) new THREE.Box3().setFromObject(P.g).getCenter(v); else if (A) v.copy(A.at).applyMatrix4(A.g.matrixWorld); else continue;
+      v.project(c); list.push({ t, s, x: (v.x * .5 + .5) * this.w, y: (-v.y * .5 + .5) * this.h, w: t.w || (t.w = t.el.offsetWidth) });
+    }
+    if (phone) { for (const q of list) { q.t.el.style.transform = `translate(${q.x}px, ${q.y}px) translate(-50%, -50%)`; q.t.line.classList.remove('on'); q.t.dot.classList.remove('on'); } return; }
+    // every leader is vertical: a label sits over (or under) its part, and steps away from the craft when it would cover its right-hand neighbour
+    const lo = R.x + 6, hi = R.x + R.w - 6, step = 41;
+    for (const side of ['t', 'b']) {
+      const row = list.filter(q => q.s.tag === side).sort((a, b) => b.x - a.x); let n = 0;
+      row.forEach((q, i) => { q.l = clamp(q.x - 15, lo, hi - q.w); q.r = 0; for (let j = 0; j < i; j++) if (row[j].l < q.l + q.w + 10) q.r = Math.max(q.r, row[j].r + 1); n = Math.max(n, q.r); });
+      for (const q of row) { const y = side === 't' ? R.y + 24 + (n - q.r) * step : R.y + R.h - 20 - (n - q.r) * step, x = clamp(q.x, q.l + 3, q.l + q.w - 3); q.t.el.style.transform = `translate(${q.l.toFixed(1)}px, ${y}px) translateY(-50%)`; q.t.line.setAttribute('d', `M${x.toFixed(1)} ${side === 't' ? y + 17 : y - 17} V${q.y.toFixed(1)}`); q.t.dot.setAttribute('cx', x.toFixed(1)); q.t.dot.setAttribute('cy', q.y.toFixed(1)); }
+    }
+  }
+
+  /* ---------------- interface ---------------- */
+  dom() {
+    const s = this.section, el = this.el = { stage: $('.anat__stage', s), tip: $('.anat__tip', s), card: $('.anat__card', s), intro: $('.anat__intro', s), tag: {} };
+    $('.anat__chapters', s).innerHTML = CHAPTERS.map(c => `<button data-ch="${c.id}"><b>${c.name}</b><span>${c.ask}</span></button>`).join('');
+    $('.anat__list', s).innerHTML = SYSTEMS.map(q => `<li><button data-sys="${q.id}" data-of="${q.ch}"><i>${String(q.no).padStart(2, '0')}</i>${q.name}</button></li>`).join('');
+    const tags = $('.anat__tags', s), svg = $('.anat__lines', s), NS = 'http://www.w3.org/2000/svg';
+    for (const q of SYSTEMS) { const b = document.createElement('button'); b.className = 'anat__tag'; b.dataset.sys = q.id; b.tabIndex = -1; b.innerHTML = `<i>${String(q.no).padStart(2, '0')}</i><b>${q.name}</b>`; tags.append(b); const line = document.createElementNS(NS, 'path'), dot = document.createElementNS(NS, 'circle'); dot.setAttribute('r', 3.5); svg.append(line, dot); el.tag[q.id] = { el: b, line, dot }; }
+    s.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || !s.contains(b)) return; const d = b.dataset; if (d.sys || d.ch || d.act) this.touch(); if (!this.built) return;
+      if (d.sys) this.select(d.sys); else if (d.ch) this.pick(d.ch);
+      else ({ open: () => this.open(), field: () => this.field(), tour: () => this.tour(!this.touring), in: () => this.zoomBy(1.5), out: () => this.zoomBy(1 / 1.5), fit: () => { this.sel ? this.frame_(byId[this.sel]) : this.home(); this.ui(); }, prev: () => this.step(-1), next: () => this.step(1), back: () => this.select(null) })[d.act]?.();
+    });
+  }
+  ui() {
+    const s = this.section, c = this.craft, open = !!c?.isOpen, on = !!c?.field, q = byId[this.sel], ch = CHAPTERS.find(k => k.id === this.chapter); s.dataset.mode = q ? 'part' : ch ? 'chapter' : 'whole';
+    s.querySelectorAll('[data-ch]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ch === this.chapter)); s.querySelectorAll('.anat__list [data-sys]').forEach(b => { b.setAttribute('aria-current', b.dataset.sys === this.sel); b.parentNode.classList.toggle('dim', !!this.chapter && b.dataset.of !== this.chapter && !q); });
+    const set = (a, t, p) => { const b = $(`[data-act="${a}"]`, s); $('span', b).textContent = t; b.setAttribute('aria-pressed', p); }; set('open', open ? 'Put it together' : 'Open it up', open); set('field', on ? 'Set it down' : 'Switch it on', on); set('tour', this.touring ? 'Stop the tour' : 'Guided tour', !!this.touring);
+    s.classList.toggle('is-close', !!q || this.goal.zoom > 1.05);
+    const key = q ? q.id : ch ? 'ch-' + ch.id : on ? 'on' : 'whole'; if (this.key !== key) {
+      this.key = key; const box = this.el.card, rows = f => `<dl>${f.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.replace('°', '<i>°</i>')}</dd></div>`).join('')}</dl>`;
+      box.innerHTML = q ? `<p class="anat__no">System ${String(q.no).padStart(2, '0')} <em>of ${SYSTEMS.length}</em></p><h3>${q.name}</h3><p class="anat__maker">${q.city} · ${q.land}${q.extra ? `<br>${q.extra}` : ''}</p><p>${q.text}</p>${rows(q.facts)}<div class="anat__step"><button data-act="prev" aria-label="Previous system">←</button><button data-act="next" aria-label="Next system">→</button><button data-act="back">Whole craft</button></div>`
+        : ch ? `<h3>${ch.ask}</h3><p>${ch.text}</p>` : on ? `<h3>It is flying.</h3><p>The field has taken ${Math.round(M.MASS).toLocaleString('en-GB')} kg off the stands. Violet is the field, yellow the current, light blue the cold. The wheel behind the seat is up to speed.</p>${rows([['Hover height', `${M.SHIP.hoverNom.toFixed(2)} m`], ['Current, each coil', `${M.SHIP.iNom} kA`], ['Tru-Fly', '42,000 rpm']])}` : `<p>The FX350 is held up by the track: four coils in its belly push against magnets cast into every federal circuit, hard enough to keep 1,262 kg hovering at 1.2 metres. Open it to see the sixteen systems, from twelve nations, that do it.</p>`;
+      box.classList.remove('in'); void box.offsetWidth; box.classList.add('in');
+    }
+    dispatchEvent(new CustomEvent('feisar:hint', { detail: this.hint() })); this.dirty = Math.max(this.dirty, 2);
+  }
+  hint() { if (this.flat) return ['↓', 'Pick a system · scroll to continue']; const touch = this.pointer.kind === 'touch', z = this.goal.zoom > 1.05; if (touch) return z ? ['✥', 'Drag to look around · pinch to zoom'] : ['◎', 'Tap a part · pinch to zoom · swipe up to go on']; return z ? ['✥', 'Drag to turn · scroll out to leave'] : ['↕', 'Scroll up to zoom in · down to continue']; }
+
+  /* ---------------- input ---------------- */
+  inputs() {
+    const st = this.el.stage, pts = new Map(); let down = null, pinch = null;
+    const track = e => { Object.assign(this.pointer, { x: e.clientX, y: e.clientY, moved: true, kind: e.pointerType === 'mouse' || e.pointerType === 'pen' ? 'mouse' : 'touch' }); };
+    st.addEventListener('pointermove', e => {
+      track(e); this.pointer.inside = true; const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; this.pan(m.x - pinch.m.x, m.y - pinch.m.y); this.zoomBy(d / pinch.d, m); pinch = { d, m }; return; }
+      if (!down) return; down.far += Math.hypot(dx, dy); if (down.far < 6) return;
+      if (e.pointerType === 'touch' && !down.kind) { const tx = Math.abs(e.clientX - down.x), ty = Math.abs(e.clientY - down.y); down.kind = this.goal.zoom <= 1.05 && !this.sel && ty > tx * 1.2 ? 'swipe' : 'turn'; } if (down.kind === 'swipe') return;
+      if (!this.dragging) { this.dragging = true; this.touch(); this.tour(false); this.section.classList.add('is-dragging'); this.tip(null); }
+      down.pan || e.shiftKey ? this.pan(dx, dy) : this.turn(dx, dy); this.dirty = Math.max(this.dirty, 2);
+    });
+    st.addEventListener('pointerdown', e => {
+      track(e); if (e.pointerType === 'mouse' && e.button > 2) return; e.stopPropagation(); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { st.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }; down = null; this.touch(); this.tour(false); } else down = { x: e.clientX, y: e.clientY, far: 0, pan: e.button === 2 || e.button === 1, t: performance.now() };
+    });
+    const up = e => {
+      pts.delete(e.pointerId); if (pts.size < 2) pinch = null; const d = down; down = null; if (this.dragging) { this.dragging = false; this.section.classList.remove('is-dragging'); this.ui(); return; }
+      if (e.type !== 'pointerup' || !d || d.far >= 8 || !this.built || this.flat || d.pan) return; this.touch(); const id = this.near(e.clientX, e.clientY, e.pointerType === 'touch' ? 16 : 6), sys = id && this.systemOf(id);
+      if (!this.craft.isOpen) { if (sys) this.open(true); } else if (sys && sys !== this.sel) this.select(sys); else if (!sys && (this.sel || this.chapter)) { this.chapter = null; this.select(null); }
+    };
+    st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up); st.addEventListener('contextmenu', e => e.preventDefault());
+    // a finger that turns or pinches the craft must not also change the scene
+    st.addEventListener('touchstart', e => { if (e.touches.length > 1 || this.goal.zoom > 1.05 || this.sel) e.stopPropagation(); }, { passive: true });
+    st.addEventListener('pointerleave', () => { this.pointer.inside = false; this.pointer.moved = true; });
+    st.addEventListener('dblclick', e => { e.preventDefault(); if (!this.built || this.flat) return; this.goal.zoom > 6 ? (this.home(), this.ui()) : this.zoomBy(2, { x: e.clientX, y: e.clientY }); });
+    // the wheel zooms at the pointer; a gesture that has zoomed stays a zoom, and only a new downward one at full size goes on to the next scene
+    // the tail of the flick that brought the visitor here is not a zoom: wait for a pause in the wheel first
+    let wheelAt = 0; addEventListener('wheel', () => { const t = performance.now(); if (t - wheelAt > 200) this.coast = false; wheelAt = t; }, { capture: true, passive: true });
+    let zoomT = 0; st.addEventListener('wheel', e => {
+      if (!this.built || this.flat || this.coast) return; const dy = e.deltaY * (e.deltaMode === 1 ? 18 : 1), t = performance.now(), going = t - zoomT < 320;
+      if (!(e.ctrlKey || e.metaKey) && dy > 0 && this.goal.zoom <= 1.001 && !going) return;
+      e.preventDefault(); e.stopPropagation(); zoomT = t; this.touch(); this.tour(false); this.zoomBy(Math.exp(-dy * (e.ctrlKey ? .011 : .0019)), { x: e.clientX, y: e.clientY });
+    }, { passive: false });
+    addEventListener('keydown', e => {
+      if (!this.active || !this.built || e.target.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.cmd.open')) return;
+      const k = e.key, acts = { ArrowRight: () => this.step(1), ArrowLeft: () => this.step(-1), o: () => this.open(), e: () => this.field(), t: () => this.tour(!this.touring), '+': () => this.zoomBy(1.5), '=': () => this.zoomBy(1.5), '-': () => this.zoomBy(1 / 1.5), Escape: () => { if (this.sel) this.select(null); else if (this.goal.zoom > 1.01) { this.home(); this.ui(); } else if (this.chapter) this.pick(this.chapter); else if (this.craft.field) this.field(false); } };
+      const f = acts[k] || acts[k.toLowerCase()] || (k === ' ' && !e.target.closest('button') ? () => this.open() : null); if (!f) return; e.preventDefault(); this.touch(); f();
+    });
+  }
+  /** nearest system within r pixels: a small part next to the pointer beats the hull under it */
+  near(x, y, r) { const hit = this.under(x, y), sys = hit && this.systemOf(hit); if (hit && sys !== 'keel') return hit; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, id = this.under(x + Math.cos(a) * r, y + Math.sin(a) * r); if (id && this.systemOf(id) && this.systemOf(id) !== 'keel') return id; } return hit; }
+}

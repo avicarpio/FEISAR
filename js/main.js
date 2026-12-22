@@ -537,7 +537,7 @@
     spec: ['↓', 'Pick a craft · scroll to continue'],
     track: ['◉', 'Hold to boost · scroll to continue'],
     engineering: ['⟲', 'Drag · hold · scroll to continue'],
-    anatomy: ['◎', 'Scroll up on it to zoom · scroll down to continue'],
+    anatomy: ['↕', 'Scroll up to zoom in · down to continue'],
     network: ['↓', 'Pick an HQ · scroll to continue'],
     acquire: ['↓', 'Scroll for credits'],
     credits: ['↑', 'Scroll up · Home to launch'],
@@ -562,7 +562,7 @@
     $('#scArc').style.strokeDashoffset = 163.4 * (1 - (cur + 1) / N);
     progress.style.transform = `scaleX(${(cur + 1) / N})`;
     const [k, txt] = HINTS[sc.id] || ['↓', 'Scroll to continue'];
-    $('#hintKey').textContent = k;
+    $('#hintKey').textContent = k; $('#hintTxt').dataset.t = txt;
     scrambleTo($('#hintTxt'), txt.toUpperCase(), 600);
     links.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + sc.id));
     document.body.dataset.scene = sc.id;
@@ -700,18 +700,11 @@
     if (Math.abs(pull) >= 1) { const d = Math.sign(pull); pull = 0; lockUntil = now + 950; go(cur + d); }
   }, { passive: false });
 
-  // the anatomy figure lives in an iframe: it forwards its wheel here so scrolling still moves on
-  addEventListener('message', e => {
-    if (!e.data || e.data.type !== 'fx-wheel' || !started || busy) return;
-    const now = performance.now();
-    if (now < lockUntil) { lockUntil = Math.max(lockUntil, now + 400); return; }
-    lastWheel = now;
-    pull = clamp(pull + e.data.dy / PULL, -1, 1);
-    if (Math.abs(pull) >= 1) { const d = Math.sign(pull); pull = 0; lockUntil = now + 950; go(cur + d); }
-  });
+  // the anatomy scene says what the mouse or finger does at the moment
+  addEventListener('feisar:hint', e => { if (cur < 0 || scenes[cur].id !== 'anatomy') return; const [k, txt] = e.detail; if ($('#hintTxt').dataset.t === txt) return; $('#hintTxt').dataset.t = txt; $('#hintKey').textContent = k; scrambleTo($('#hintTxt'), txt.toUpperCase()); });
 
   let ty0 = null, tx0 = 0;
-  addEventListener('touchstart', e => { ty0 = e.touches[0].clientY; tx0 = e.touches[0].clientX; }, { passive: true });
+  addEventListener('touchstart', e => { if (e.touches.length > 1) { ty0 = null; return; } ty0 = e.touches[0].clientY; tx0 = e.touches[0].clientX; }, { passive: true });
   addEventListener('touchend', e => {
     if (ty0 == null) return;
     const dy = ty0 - e.changedTouches[0].clientY, dx = tx0 - e.changedTouches[0].clientX;
@@ -747,7 +740,7 @@
     const typing = e.target.closest('input, select, textarea');
     if ((e.key === '/' && !typing) || (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); openCmd(); return; }
     if ($('#cmd').classList.contains('open') || typing) return;
-    if (e.key === ' ' && scenes[cur].dataset.zone) { e.preventDefault(); if (!holding) { holding = true; document.body.classList.add('holding'); } return; }
+    if (e.key === ' ' && scenes[cur].dataset.zone && scenes[cur].id !== 'anatomy') { e.preventDefault(); if (!holding) { holding = true; document.body.classList.add('holding'); } return; }
     if (['ArrowDown', 'PageDown'].includes(e.key)) { e.preventDefault(); go(cur + 1); }
     else if (['ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); go(cur - 1); }
     else if (e.key === 'Home') go(0);
