@@ -54,7 +54,7 @@ export class Anatomy {
   /* ---------------- scene life ---------------- */
   /** `below`: the visitor came up from the scene after this one, so scrolling up means going on, not zooming, until the pointer moves */
   enter(below = false) { this.active = true; this.coast = true; this.below = below; this.point0 = null; this.t = 0; this.last = 0; this.touched = false; this.reset(); if (this.flat) return; this.prepare().catch(e => { console.error('anatomy', e); this.flatten(); }); if (this.built) this.arrive(); }
-  leave() { this.active = false; this.tour(false); this.phase = null; this.tip(null); if (this.built) { this.reset(); if (!this.flat) { this.craft.snap(); this.stage.rest(); } } }
+  leave() { this.active = false; this.tour(false); this.phase = null; this.tip(null); for (const t of Object.values(this.el?.tag || {})) for (const e of [t.el, t.line, t.dot]) e.classList.remove('on'); if (this.built) { this.reset(); if (!this.flat) { this.craft.snap(); this.stage.rest(); } } }
   reset() { this.sel = this.chapter = null; this.home(); Object.assign(this.cam, this.goal); this.vel = {}; if (this.craft) { this.craft.select(null); this.craft.setOpen(false); this.craft.setField(false); this.craft.brakeOn = false; } this.ui(); }
   arrive() { this.layout(); this.phase = 'hold'; this.phaseT = 0; this.dirty = 9; if (REDUCED) { this.craft.setOpen(true); this.phase = null; this.ui(); } }
   /** the visitor has taken over: the camera is theirs, but the craft still opens when its time comes */

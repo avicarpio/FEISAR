@@ -12,7 +12,7 @@
 .anat__lines path.on { opacity: .75; }
 .anat__tags { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .anat__tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 14px 0 10px; background: rgba(255,255,255,.92); border-left: 3px solid var(--blue); box-shadow: 0 8px 26px rgba(10,21,48,.1); white-space: nowrap; opacity: 0; visibility: hidden; transition: opacity .35s, visibility .35s, background .2s, color .2s; }
-.anat__tag.on { opacity: 1; visibility: visible; pointer-events: auto; }
+.anat__tag.on { opacity: 1; visibility: inherit; pointer-events: auto; }   /* inherit: gone with the scene */
 .anat__tag i { font: 400 14px/1 var(--f-display); color: var(--blue); }
 .anat__tag b { font: 400 11px/1 var(--f-display); letter-spacing: .02em; text-transform: uppercase; }
 .anat__tag:hover, .anat__tag:focus-visible { background: var(--blue); color: #fff; }
