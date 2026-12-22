@@ -20,7 +20,7 @@
   const initials = name => { const w = name.split(' ').filter(x => /^[A-Z]/.test(x)); return (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };
   // list prices in 2207 euros: shown in millions
   const euro = n => '<small class="cur">€</small>' + fmt(n / 1e6, 1) + '<small class="cur"> M</small>';
-  const { SHIPS, HQS, PILOTS, BODY } = window.FEISAR;
+  const { SHIPS, HQS, PILOTS } = window.FEISAR;
 
   /* ---------------------------------------------------------
      STAR RINGS
@@ -39,9 +39,6 @@
   }).join('');
   $('#bootRing').innerHTML = ring(100, 100, 72, 11);
   $('#okRing').innerHTML = ring(100, 100, 72, 12);
-  $('#unityRing').innerHTML = ring(110, 110, 66, 8);
-  $('#unityCodes').innerHTML = HQS.map((h, i) =>
-    `<text x="110" y="14" text-anchor="middle" transform="rotate(${i * 30} 110 110)">${h.city.toUpperCase()}</text>`).join('');
 
   /* ---------------------------------------------------------
      SPLIT TEXT
@@ -195,7 +192,6 @@
           <a href="#acquire" class="btn btn--yellow magnetic"><span>Order yours</span><i class="chev">›</i></a>
         </div>
       </article>`;
-    $('#fleetTotal').textContent = String(SHIPS.length).padStart(2, '0');
 
     // the bars fill up again on every visit
     const rows = $$('.ship-card[data-ship]', track).map(card => $$('.stat', card).map((row, j) => { const [, v, max] = SHIPS[card.dataset.ship].stats[j]; return { i: row.querySelector('i'), b: row.querySelector('b'), v, max }; }));
@@ -227,6 +223,15 @@
       };
       requestAnimationFrame(step);
     };
+    // the order scene shows the same craft, and its list can change it
+    const order = i => {
+      const s = SHIPS[i], box = $('#acqCraft');
+      $('#formCraft').value = i;
+      [...box.children].forEach(old => { old.classList.add('leave'); setTimeout(() => old.remove(), 500); });
+      const shot = document.createElement('div'); shot.className = 'shot enter'; shot.innerHTML = picture(s); box.append(shot);
+      $('#acqName').textContent = s.name; $('#acqPrice').innerHTML = s.price ? euro(s.price) : 'On request';
+    };
+    $('#formCraft').addEventListener('change', e => set(+e.target.value));
     const set = i => {
       if (i === cur) return;
       cur = i;
@@ -252,7 +257,7 @@
       $('#specTech').innerHTML = s.tech.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
       $('#specPilots').innerHTML = s.pilots.map(p => `<span class="chip"><i>${initials(p)}</i>${p}</span>`).join('');
       if (s.price) tweenPrice(s.price); else { tween++; $('#specPrice').textContent = 'On request'; shownPrice = 0; }
-      $('#formCraft').value = i;
+      order(i);
       dispatchEvent(new Event('feisar:craft'));                 // the sheet may have another height now: the scene is fitted again
     };
     tabs.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) set(+b.dataset.s); });
@@ -309,7 +314,7 @@
   })();
 
   /* ---------------------------------------------------------
-     EUROPE DOT MAP — twelve headquarters
+     FEDERATION — a dot map of Europe with twelve stars, and what each city builds
      --------------------------------------------------------- */
   (() => {
     const LON0 = -12, LON1 = 32, LAT0 = 64, LAT1 = 34, VW = 600, VH = 560;
@@ -333,147 +338,58 @@
       return c;
     };
     let dots = '';
-    const step = 10;
-    for (let y = step / 2; y < VH; y += step)
-      for (let x = step / 2; x < VW; x += step) {
+    const gap = 10;
+    for (let y = gap / 2; y < VH; y += gap)
+      for (let x = gap / 2; x < VW; x += gap) {
         const lon = LON0 + x / VW * (LON1 - LON0), lat = LAT0 - y / VH * (LAT0 - LAT1);
         if (polys.some(p => inside(lon, lat, p))) dots += `<circle class="map-dot" cx="${x}" cy="${y}" r="1.7"/>`;
       }
     $('#mapDots').innerHTML = dots;
-    const op = px(HQS[0].lon, HQS[0].lat);
-    $('#mapLinks').innerHTML = HQS.slice(1).map((s, i) => {
-      const [x, y] = px(s.lon, s.lat);
-      const mx = (op[0] + x) / 2 + (y - op[1]) * .2, my = (op[1] + y) / 2 - (x - op[0]) * .2 - 16;
-      return `<path class="map-link" data-site="${i + 1}" d="M${op[0]} ${op[1]} Q${mx} ${my} ${x} ${y}"/>`;
-    }).join('');
-    const leftLabels = ['LS', 'BC', 'TL', 'PA', 'AM'];
-    $('#mapNodes').innerHTML = HQS.map((s, i) => {
-      const [x, y] = px(s.lon, s.lat);
-      const left = leftLabels.includes(s.code);
-      return `<g class="map-node${s.op ? ' map-op' : ''}" data-site="${i}" transform="translate(${x} ${y})">
-        <circle class="pulse" r="6" style="animation-delay:${i * .22}s"/>
-        ${s.op ? '<rect x="-12" y="-12" width="24" height="24"/>' : ''}
-        <circle class="core" r="${s.op ? 6 : 4.5}"/>
-        <text x="${left ? -12 : 12}" y="4" text-anchor="${left ? 'end' : 'start'}">${s.city.toUpperCase()}</text>
-      </g>`;
-    }).join('');
-    $('#sitesList').innerHTML = HQS.map((s, i) => `<li data-site="${i}" class="${s.op ? 'op' : ''}" role="button" tabindex="0"><span class="mono">${String(i + 1).padStart(2, '0')}</span><b>${s.city}</b></li>`).join('');
-    // the bar under the map: only the name of the city is decoded, its role can be read at once
-    const info = $('#mapInfo'), rows = $$('#sitesList li'), nodes = $$('.map-node'), links = $$('.map-link');
-    info.innerHTML = '<b class="map__city"></b> <span class="map__role"></span>';
-    const [city, role] = info.children;
-    let at = -1, timer = 0, user = false;
-    const select = i => {
-      if (i === at) return;
-      at = i;
-      [...rows, ...nodes, ...links].forEach(el => el.classList.toggle('on', +el.dataset.site === i));
-      rows.forEach((el, k) => el.setAttribute('aria-pressed', k === i));
-      scrambleTo(city, `${String(i + 1).padStart(2, '0')} · ${HQS[i].city.toUpperCase()}`);
-      role.textContent = HQS[i].role;
-    };
-    const pick = e => { const el = e.target.closest('[data-site]'); if (el) { user = true; select(+el.dataset.site); } };
-    ['mouseover', 'click', 'focusin'].forEach(ev => { $('#sitesList').addEventListener(ev, pick); $('#mapNodes').addEventListener(ev, pick); });
-    $('#sitesList').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e); } });
-    // it visits a city every five seconds until the visitor picks one
-    const sec = $('#network');
-    sec.addEventListener('scene:enter', () => { user = false; at = -1; select(0); clearInterval(timer); timer = setInterval(() => { if (!user && !document.hidden) select((at + 1) % HQS.length); }, 5000); });
-    sec.addEventListener('scene:leave', () => clearInterval(timer));
-    select(0);
-  })();
+    const [hx, hy] = px(HQS[0].lon, HQS[0].lat), at = HQS.map(s => px(s.lon, s.lat));
+    // from each city to Västerås: the line draws itself that way when the city is chosen, and its part travels along it
+    const road = at.map(([x, y]) => `M${x.toFixed(1)} ${y.toFixed(1)} Q${((hx + x) / 2 + (y - hy) * .2).toFixed(1)} ${((hy + y) / 2 - (x - hx) * .2 - 16).toFixed(1)} ${hx.toFixed(1)} ${hy.toFixed(1)}`);
+    $('#mapLinks').innerHTML = road.slice(1).map((d, i) => `<path class="map-link" style="--i:${i}" d="${d}"/>`).join('') + '<path class="map-road" pathLength="1"/><path class="map-run" pathLength="1"/>';
+    $('#mapNodes').innerHTML = HQS.map((s, i) => `<g class="map-node${s.op ? ' map-op' : ''}" data-site="${i}" style="--i:${i}" transform="translate(${at[i].map(v => v.toFixed(1)).join(' ')})" role="button" tabindex="0" aria-label="${s.city}: ${s.makes}">
+        <circle class="hit" r="22"/><circle class="pulse" r="9"/><polygon points="${starPts(0, 0, s.op ? 13 : 9)}"/>
+        <text x="${s.left ? -17 : s.op ? 23 : 17}" y="4" text-anchor="${s.left ? 'end' : 'start'}">${s.city}</text>
+      </g>`).join('');
 
-  /* ---------------------------------------------------------
-     STOCK CHART
-     --------------------------------------------------------- */
-  const stock = (() => {
-    const cv = $('#stockCanvas'), ctx = cv.getContext('2d'), tabs = $('.stock__tabs');
-    const priceEl = $('#stockPrice'), deltaEl = $('#stockDelta');
-    const LAST = 2418.6, PAD = { t: 26, b: 26, r: 62 };          // room on the right for the end dot and the prices, below for the dates
-    const NOW = new Date(); NOW.setFullYear(2207);
-    const DAY = 864e5, ago = d => new Date(NOW - d * DAY), date = (t, o) => t.toLocaleDateString('en-GB', o), clock = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
-    const OPEN = 540, HOURS = 510, Y0 = 2036, YEARS = 2207 + (NOW - new Date(2207, 0, 1)) / DAY / 365 - Y0;       // trading from 09:00 to 17:30; the share is as old as the agency
-    // the time line of each range: where its labels stand (0 to 1), and the name of any moment on it
-    const AXIS = {
-      '1D': { name: 'one day', ticks: [540, 660, 780, 900, 1020].map(m => [(m - OPEN) / HOURS, clock(m)]), at: k => clock(OPEN + k * HOURS) },
-      '1M': { name: 'one month', ticks: [28, 21, 14, 7, 0].map(d => [1 - d / 30, date(ago(d), { day: 'numeric', month: 'short' })]), at: k => date(ago(30 * (1 - k)), { day: 'numeric', month: 'short', year: 'numeric' }) },
-      '1Y': { name: 'one year', ticks: [10, 8, 6, 4, 2, 0].map(m => { const t = new Date(2207, NOW.getMonth() - m, 1); return [1 - (NOW - t) / DAY / 365, date(t, { month: 'short' })]; }), at: k => date(ago(365 * (1 - k)), { day: 'numeric', month: 'short', year: 'numeric' }) },
-      MAX: { name: 'since 2036', ticks: [2040, 2080, 2120, 2160, 2200].map(y => [(y - Y0) / YEARS, String(y)]), at: k => String(Math.floor(Y0 + k * YEARS)) },
+    const sec = $('#federation'), site = $('#site'), pic = $('#sitePic'), nodes = $$('.map-node'), links = $$('.map-link'), lit = $$('.map-road, .map-run');
+    // every picture is in the page from the start, so a change of city never waits for the network
+    pic.innerHTML = HQS.map(s => s.part ? `<img data-src="assets/parts/${s.part}.webp" alt="" draggable="false" decoding="async">` : `<b>${s.sum}</b>`).join('');
+    const load = () => $$('img[data-src]', pic).forEach(im => { im.src = im.dataset.src; im.removeAttribute('data-src'); });
+    addEventListener('feisar:start', () => (window.requestIdleCallback || (f => setTimeout(f, 600)))(load, { timeout: 2500 }));
+    let cur = -1, timer = 0, ask = null;
+    const select = i => {
+      i = (i + HQS.length) % HQS.length;
+      if (i === cur) return;
+      cur = i;
+      const s = HQS[i];
+      nodes.forEach((el, k) => { el.classList.toggle('on', k === i); el.setAttribute('aria-pressed', k === i); });
+      links.forEach((el, k) => el.classList.toggle('on', k === i - 1));
+      [...pic.children].forEach((el, k) => el.classList.toggle('on', k === i));
+      lit.forEach(el => { el.classList.remove('go'); el.setAttribute('d', i ? road[i] : ''); }); void site.offsetWidth; lit.forEach(el => el.classList.toggle('go', i > 0));
+      $('#siteNo').textContent = `${String(i + 1).padStart(2, '0')} / ${HQS.length} · ${s.land}`;
+      scrambleTo($('#siteCity'), s.city.toUpperCase());
+      $('#siteMakes').textContent = s.makes; $('#siteText').textContent = s.text;
+      const a = $('#siteGo'); a.href = s.part ? '#anatomy' : '#research'; a.textContent = s.part ? 'See it in the craft' : 'See where it goes';
+      if (s.part) a.dataset.part = s.part; else delete a.dataset.part;
     };
-    const change = v => { const d = (v - open) / open * 100; return Math.abs(d) >= 1000 ? `×${fmt(v / open, 1)}` : `${Math.abs(d).toFixed(2)}%`; };      // since 2036 it has grown 25 times over: a percentage says nothing
-    const RANGES = { '1D': { n: 120, open: 2375.37, vol: 7 }, '1M': { n: 120, open: 2201.4, vol: 30 }, '1Y': { n: 120, open: 1874.2, vol: 74 }, MAX: { n: 160, open: 96, vol: 90, bend: 2.4 } };
-    let W = 0, H = 0, data = [], open = 0, live = LAST, liveAt = 0, ticks = 0, range = '1D', from = 0, mouse = null;
-    // a random walk, tilted as a whole so that it starts at the opening price and ends at today's
-    const walk = ({ n, open: o, vol, bend = 1 }) => {
-      let v = 0; const w = Array.from({ length: n }, (_, i) => i ? v += (Math.random() - .5) * vol : 0);
-      return w.map((x, i) => { const k = i / (n - 1); return o + (LAST - o) * Math.pow(k, bend) + (x - w[n - 1] * k) * (bend > 1 ? .15 + k * .85 : 1); });
-    };
-    cv.setAttribute('role', 'img');
-    const series = Object.fromEntries(Object.entries(RANGES).map(([k, r]) => [k, walk(r)]));      // the past does not change when a tab is pressed again
-    const setRange = k => { range = k; data = series[k]; data[data.length - 1] = live; open = data[0]; from = performance.now(); cv.setAttribute('aria-label', `Share price, ${AXIS[k].name}: from ${fmt(open, 2)} to ${fmt(live, 2)} euro, ${live >= open ? 'up' : 'down'} ${change(live).replace('×', 'times ')}`); };
-    const press = b => $$('button', tabs).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
-    setRange('1D'); press($('button', tabs));
-    tabs.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { press(b); setRange(b.textContent.trim()); } });
-    const resize = () => {
-      const dpr = Math.min(devicePixelRatio || 1, 2);
-      W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    cv.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); mouse = (e.clientX - r.left) / r.width * W; });
-    cv.addEventListener('pointerleave', () => { mouse = null; });
-    const draw = now => {
-      if (cv.clientWidth !== W || cv.clientHeight !== H) resize();       // same frame as the redraw
-      if (!W || !H) return;
-      if (now - liveAt > 900) {                                 // trading: the price moves a little around its close
-        liveAt = now; live += (Math.random() - .5) * 1.8 + (LAST - live) * .2;
-        if (range === '1D' && ++ticks % 8 === 0) { data.push(live); data.shift(); } else data[data.length - 1] = live;
-      }
-      const grown = REDUCED ? 1 : 1 - Math.pow(1 - clamp((now - from) / 900, 0, 1), 3);
-      const mn = Math.min(...data), mx = Math.max(...data), n = Math.max(2, Math.ceil(data.length * grown));
-      const X = i => i / (data.length - 1) * (W - PAD.r), Y = v => PAD.t + (1 - (v - mn) / (mx - mn || 1)) * (H - PAD.t - PAD.b);
-      ctx.clearRect(0, 0, W, H);
-      ctx.lineWidth = 1; ctx.font = `500 ${W > 1000 ? 12 : 11}px "JetBrains Mono", ui-monospace, monospace`; ctx.fillStyle = '#5a657d'; ctx.textBaseline = 'middle';
-      // prices: round steps, four or five of them
-      const raw = (mx - mn) / 4, ten = 10 ** Math.floor(Math.log10(raw)), stepV = [1, 2, 2.5, 5, 10].map(k => k * ten).find(v => v >= raw * .9);
-      ctx.textAlign = 'left';
-      for (let v = Math.ceil(mn / stepV) * stepV; v <= mx; v += stepV) {
-        const y = Math.round(Y(v)) + .5;
-        ctx.strokeStyle = 'rgba(10,21,48,.09)'; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W - PAD.r, y); ctx.stroke();
-        ctx.fillText(fmt(v, stepV < 1 ? 1 : 0), W - PAD.r + 20, y);
-      }
-      // dates
-      const ax = AXIS[range]; ctx.textAlign = 'center';
-      ax.ticks.forEach(([k, txt], i) => {
-        if (k < 0 || (W < 340 && i % 2)) return;
-        const x = Math.round(k * (W - PAD.r)) + .5;
-        ctx.strokeStyle = 'rgba(10,21,48,.2)'; ctx.beginPath(); ctx.moveTo(x, H - PAD.b + 4); ctx.lineTo(x, H - PAD.b + 9); ctx.stroke();
-        ctx.fillText(txt, Math.max(x, ctx.measureText(txt).width / 2), H - 7);
-      });
-      const col = '#0047bb', base = H - PAD.b + 4, grad = ctx.createLinearGradient(0, 0, 0, base);
-      grad.addColorStop(0, 'rgba(0,71,187,.18)'); grad.addColorStop(1, 'rgba(0,71,187,0)');
-      const line = () => { for (let i = 0; i < n; i++) ctx.lineTo(X(i), Y(data[i])); };
-      ctx.beginPath(); ctx.moveTo(0, base); line(); ctx.lineTo(X(n - 1), base); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
-      ctx.beginPath(); line(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
-      const lx = X(n - 1), ly = Y(data[n - 1]);
-      ctx.fillStyle = '#ffcc00'; ctx.beginPath(); ctx.arc(lx, ly, 5, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.globalAlpha = REDUCED ? .4 : .3 + .3 * Math.sin(now / 220);
-      ctx.beginPath(); ctx.arc(lx, ly, 12, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
-      let shown = data[data.length - 1];
-      if (mouse != null) {
-        const i = clamp(Math.round(mouse / (W - PAD.r) * (data.length - 1)), 0, data.length - 1);
-        shown = data[i];
-        ctx.strokeStyle = 'rgba(10,21,48,.35)'; ctx.setLineDash([4, 4]);
-        ctx.beginPath(); ctx.moveTo(X(i), 20); ctx.lineTo(X(i), base); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(i), Y(data[i]), 5, 0, 7); ctx.fill();
-        // the moment under the pointer
-        const when = ax.at(i / (data.length - 1)), w = ctx.measureText(when).width + 16, x = clamp(X(i) - w / 2, 0, W - w);
-        ctx.fillStyle = '#0a1530'; ctx.fillRect(x, 0, w, 20); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(when, x + w / 2, 10.5);
-      }
-      const price = fmt(shown, 2);
-      if (priceEl.textContent === price) return;
-      priceEl.textContent = price;
-      deltaEl.textContent = (shown >= open ? '▲ ' : '▼ ') + change(shown);
-      deltaEl.className = shown >= open ? 'up' : 'down';
-    };
-    $('#investors').addEventListener('scene:enter', () => { from = performance.now(); });
-    return { draw };
+    // it visits a city every five seconds until the visitor picks one
+    const stop = () => { clearInterval(timer); timer = 0; };
+    // (a pointer that only happens to rest where a star appears has not picked it)
+    let moved = false; addEventListener('pointermove', e => { if (e.movementX || e.movementY) moved = true; });
+    const pick = e => { const el = e.target.closest('[data-site]'); if (el && (moved || !e.type.startsWith('mouse'))) { stop(); select(+el.dataset.site); } };
+    ['mouseover', 'mousemove', 'click', 'focusin'].forEach(ev => $('#mapNodes').addEventListener(ev, pick));
+    $('#mapNodes').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e); } });
+    const step = d => { stop(); select(cur + d); };
+    site.addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) step(+b.dataset.step); });
+    site.addEventListener('pointerenter', stop); site.addEventListener('focusin', stop);
+    sec.addEventListener('scene:enter', () => { load(); moved = false; cur = -1; select(ask ?? 0); stop(); if (!REDUCED && ask == null) timer = setInterval(() => { if (!document.hidden) select(cur + 1); }, 5000); ask = null; });
+    sec.addEventListener('scene:leave', stop);
+    sec.show = i => { if (sec.classList.contains('is-active')) { stop(); select(i); } else ask = i; };      // from the search
+    sec.step = step;                                            // the arrow keys, see below
+    select(0);
   })();
 
   /* ---------------------------------------------------------
@@ -494,7 +410,7 @@
   // every scene replays its entrance each time it becomes active
   // (reset with transitions switched off, so a revisit replays exactly like the first visit — no half states)
   const enterScene = sc => {
-    const items = $$('.reveal, .chart, .tl__item', sc);
+    const items = $$('.reveal, .chart', sc);
     sc.classList.add('resetting');
     items.forEach(el => el.classList.remove('in'));
     $$('.scramble', sc).forEach(el => el.classList.remove('in'));
@@ -512,7 +428,7 @@
   let drawCursor = () => {};
   if (FINE) {
     const cursor = $('#cursor'), dot = $('#cursorDot'), body = document.body.classList;
-    const hoverSel = 'a, button, [role="button"], [role="link"], [data-tilt], .ship-card, .sites li, .map-node, .dir, .pilot, input, select, .spec__viewer, .cmd li, [data-next]';
+    const hoverSel = 'a, button, [role="button"], .ship-card, .dir, .pilot, input, select, .spec__viewer, .cmd li, [data-next]';
     let mx = 0, my = 0, cx = 0, cy = 0, on = false, mag = null;
     // while the pointer is away (outside the window, over a frame, on a touch) there is no drawn cursor to leave behind
     const show = v => { if (on === v) return; on = v; body.toggle('has-cursor', v); if (!v) freeMagnet(); };
@@ -549,28 +465,27 @@
       });
       host.addEventListener('pointerleave', () => { inner.style.transform = ''; });
     };
-    $$('[data-tilt]').forEach(h => tilt(h, h.firstElementChild, 12));
     $$('.ship-card').forEach(h => tilt(h, h.firstElementChild, 9));
   }
 
   /* ---------------------------------------------------------
      SCENE CONTROLLER — one full-screen scene at a time, no page scroll.
      Wheel / swipe / arrow keys / rail / menu / command palette / the browser's back and forward
-     jump between scenes with a warp transition; the 3D scenes take hold and drag input.
+     jump between scenes with a warp transition; the launch scene takes a hold, the anatomy turns and zooms.
      --------------------------------------------------------- */
-  const STAGE = window.FEISAR_STAGE = window.FEISAR_STAGE || { zone: null, p: 0, boost: 0, drag: 0, kick: 0, part: 0 };
+  const STAGE = window.FEISAR_STAGE = window.FEISAR_STAGE || { zone: null, p: 0, boost: 0, kick: 0 };
   const scenes = $$('.scene'), N = scenes.length, main = $('main');
   const rail = $('#rail'), warp = $('#warp'), progress = $('#progress');
   const pad2 = n => String(n).padStart(2, '0');
-  const idOf = id => scenes.findIndex(s => s.id === id);
+  // scenes that no longer exist lead to the one that took their place, so old links keep working
+  const MOVED = { unity: 'federation', network: 'federation', statement: 'federation', heritage: 'fleet', track: 'hero', engineering: 'anatomy', investors: 'research' };
+  const idOf = id => scenes.findIndex(s => s.id === (MOVED[id] || id));
   const flat = () => document.body.classList.contains('no-webgl');       // no 3D on this machine: still pictures
   // every hint ends with how to move on, so scrolling behaves the same everywhere
   const HINTS = {
     hero: ['↓', 'Scroll or hold to launch'],
     fleet: ['⇆', `Scroll through ${SHIPS.length} craft`],
-    track: ['◉', 'Hold to boost · scroll to continue'],
-    engineering: ['⟲', 'Drag to turn · hold to put it together · scroll to continue'],
-    network: ['↓', 'Pick a city · scroll to continue'],
+    federation: ['↓', 'Pick a star · scroll to continue'],
     acquire: ['↓', 'Scroll for credits'],
     credits: ['↑', 'Back to launch · scroll up for the last scene'],
     any: ['↓', 'Scroll to continue'],
@@ -578,9 +493,7 @@
   const TOUCH_HINTS = {
     hero: ['↑', 'Swipe up, or hold to launch'],
     fleet: ['⇆', 'Swipe through the fleet'],
-    track: ['◉', 'Hold to boost · swipe up to continue'],
-    engineering: ['⟲', 'Drag to turn · hold to put it together'],
-    network: ['◎', 'Tap a city · swipe up to continue'],
+    federation: ['↑', 'Tap a star · swipe up to continue'],
     acquire: ['↑', 'Swipe up for credits'],
     credits: ['↓', 'Swipe down to go back'],
     any: ['↑', 'Swipe up to continue'],
@@ -589,8 +502,6 @@
   const ICONS = {
     '↓': '<path d="M7 2v10M3.5 8.5 7 12l3.5-3.5"/>', '↑': '<path d="M7 12V2M3.5 5.5 7 2l3.5 3.5"/>',
     '⇆': '<path d="M2 4.5h10M9.5 2 12 4.5 9.5 7M12 9.5H2M4.5 7 2 9.5 4.5 12"/>', '↕': '<path d="M7 1.5v11M4.5 4 7 1.5 9.5 4M4.5 10 7 12.5 9.5 10"/>',
-    '◉': '<circle cx="7" cy="7" r="5.3"/><circle cx="7" cy="7" r="2" fill="currentColor"/>', '◎': '<circle cx="7" cy="7" r="5.3"/><circle cx="7" cy="7" r="2.4"/>',
-    '⟲': '<path d="M2.6 5.2A5 5 0 1 1 2 7.6M2.2 2.2v3.2h3.2"/>',
     '✥': '<path d="M7 1.5v11M1.5 7h11M5.4 3.1 7 1.5l1.6 1.6M5.4 10.9 7 12.5l1.6-1.6M3.1 5.4 1.5 7l1.6 1.6M10.9 5.4 12.5 7l-1.6 1.6"/>',
   };
   const setHint = (key, txt) => {
@@ -639,13 +550,13 @@
     $('#scArc').style.strokeDashoffset = 163.4 * (1 - (cur + 1) / N);
     progress.style.transform = `scaleX(${(cur + 1) / N})`;
     const set = b.classList.contains('coarse') ? TOUCH_HINTS : HINTS;
-    const still = flat() && sc.dataset.zone && sc.id !== 'anatomy' || REDUCED && sc.id === 'track';     // nothing to hold here
+    const still = flat() && sc.id === 'hero';                   // nothing to hold here
     setHint(...(still ? set.any : set[sc.id] || set.any));
     b.dataset.scene = sc.id;
     b.classList.toggle('scene-3d', !!sc.dataset.zone);
     b.classList.toggle('last-scene', cur === N - 1);
     nav.classList.toggle('on-yellow', sc.id === 'acquire');
-    nav.classList.toggle('on-blue', sc.id === 'statement' || sc.id === 'credits');
+    nav.classList.toggle('on-blue', sc.id === 'federation' || sc.id === 'credits');
     document.title = cur ? `${sc.dataset.title} | FEISAR` : HOME_TITLE;
     $('#hintGo').textContent = cur === N - 1 ? 'Go to the first scene. ' : 'Next scene. ';
     onScroll();
@@ -677,7 +588,7 @@
       next.classList.add('is-active');
       cur = i;
       fitScene(next);
-      Object.assign(STAGE, { zone: next.dataset.zone || null, idle: false, p: 0, drag: 0, boost: 0 });
+      Object.assign(STAGE, { zone: next.dataset.zone || null, idle: false, p: 0, boost: 0 });
       holdP = scrubP = pull = zoneT = 0; release();
       if (!instant && !REDUCED) STAGE.kick++;      // warp blur / flash on the new 3D scene as the bars open
       hud();
@@ -699,7 +610,7 @@
 
   // the address bar: every scene has its own link, and back / forward walk through the scenes visited
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-  const fromURL = () => { if (!started) return; const h = location.hash.slice(1), i = h ? idOf(h) : 0; if (i >= 0 && (busy || i !== cur)) go(i, false, true); };
+  const fromURL = () => { if (!started) return; let h = location.hash.slice(1); if (MOVED[h]) history.replaceState(null, '', '#' + (h = MOVED[h])); const i = h ? idOf(h) : 0; if (i >= 0 && (busy || i !== cur)) go(i, false, true); };
   addEventListener('popstate', fromURL); addEventListener('hashchange', fromURL);
 
   // desktop: a content scene fits one screen, so the wheel never scrolls inside a scene first. The layout does the
@@ -738,7 +649,7 @@
   addEventListener('feisar:start', () => {
     started = true;
     const i = queued ?? idOf(location.hash.slice(1)), asked = queued != null; queued = null;
-    if (asked) history.replaceState(null, '', '#' + scenes[i].id);
+    if (asked || MOVED[location.hash.slice(1)]) history.replaceState(null, '', '#' + scenes[i].id);
     go(Math.max(0, i), true, true);
   });
 
@@ -793,23 +704,37 @@
   /* ---------------- fleet carousel ----------------
      Mouse: the cards slide with the wheel or a drag, and at either end the wheel moves on to the next scene.
      Touch and narrow windows: the browser's own sideways scrolling with snap points. */
-  const fleetSec = $('#fleet'), fleetTrack = $('#fleetTrack'), fleetProg = $('#fleetProg'), fleetIdx = $('#fleetIdx'), fleetBg = $('.fleet__bgtype');
+  const fleetSec = $('#fleet'), fleetTrack = $('#fleetTrack'), fleetProg = $('#fleetProg');
   const cards = $$('.ship-card', fleetTrack);
   let fx = 0, fxT = 0, fxV = 0, skewed = false, fleetEnd = 0, slidAt = 0, fleetBack = false, fleetAsk = null;
   const fleetNative = () => document.body.classList.contains('coarse') || innerWidth <= 900;
   // where the row stands when a card is the first one in view, and which card that is now
   const cardAt = c => c.offsetLeft - cards[0].offsetLeft;
   const nearest = x => cards.reduce((best, c, i) => Math.abs(cardAt(c) - x) < Math.abs(cardAt(cards[best]) - x) ? i : best, 0);
-  const fleetHUD = (x, end) => { const p = clamp(x / Math.max(1, end), 0, 1), n = pad2(p > .995 ? SHIPS.length : Math.min(SHIPS.length, 1 + nearest(x))); fleetProg.style.width = p * 100 + '%'; if (fleetIdx.textContent !== n) fleetIdx.textContent = n; };
+  // the seasons over the cards: one stop per year on the grid, each at its first craft
+  const years = SHIPS.reduce((list, s, i) => { if (list.at(-1)?.year !== s.year) list.push({ year: s.year, league: s.league.split(' ')[0], i }); return list; }, []);
+  $('#fleetYears').insertAdjacentHTML('beforeend', years.map(y => `<button type="button" data-card="${y.i}" aria-label="${y.year}, ${y.league}"><b>${y.year}</b><span class="mono">${y.league}</span></button>`).join(''));
+  const yearBtns = $$('#fleetYears button');
+  yearBtns.forEach(b => b.addEventListener('click', () => { fleetBack = false; slidAt = 0; fleetTo(+b.dataset.card); }));
+  const fleetHUD = (x, end) => {
+    // the place in the row counted in cards, and from that the place on the line of years
+    const last = x > end - 4 && end > 0, k = last ? SHIPS.length : clamp(x / ((cardAt(cards[1]) || 1)), 0, SHIPS.length);
+    let y = years.length - 1; while (y && years[y].i > k + .02) y--;
+    const next = years[y + 1]?.i ?? SHIPS.length;
+    fleetProg.style.transform = `scaleX(${last ? 1 : ((y + clamp((k - years[y].i) / (next - years[y].i), 0, 1)) / years.length).toFixed(4)})`;
+    const seen = last ? years.length - 1 : years.findLastIndex(q => q.i <= nearest(x));
+    yearBtns.forEach((b, i) => { if (b.classList.contains('active') !== (i === seen)) mark(b, i === seen); b.classList.toggle('past', i < seen); });
+  };
   const fleetNativeHUD = () => { if (fleetNative()) fleetHUD(fleetTrack.scrollLeft, fleetTrack.scrollWidth - fleetTrack.clientWidth); };
   const fleetSize = () => {
-    if (fleetNative()) { fleetTrack.style.transform = ''; if (fleetBg) fleetBg.style.transform = ''; fleetTrack.style.removeProperty('--sk'); fleetNativeHUD(); return; }
+    if (fleetNative()) { fleetTrack.style.transform = ''; fleetTrack.style.removeProperty('--sk'); fleetNativeHUD(); return; }
     fleetTrack.scrollLeft = 0;
     const pad = parseFloat(getComputedStyle(fleetTrack).paddingLeft) || 0, last = cards[cards.length - 1];
     fleetEnd = Math.max(0, last.offsetLeft + last.offsetWidth + pad - innerWidth);
     fxT = clamp(fxT, 0, fleetEnd); fx = clamp(fx, 0, fleetEnd); drawFleet();
   };
-  const drawFleet = () => { fleetTrack.style.transform = `translate3d(${-fx}px,0,0)`; if (fleetBg) fleetBg.style.transform = `translate3d(${-fx * .3}px,0,0)`; fleetHUD(fx, fleetEnd); };
+  const drawFleet = () => { fleetTrack.style.transform = `translate3d(${-fx}px,0,0)`; fleetHUD(fx, fleetEnd); };
+  const fleetTo = i => { const x = cardAt(cards[i]); if (fleetNative()) fleetTrack.scrollTo({ left: x, behavior: REDUCED ? 'auto' : 'smooth' }); else fxT = clamp(x, 0, fleetEnd); };
   // one card on or back, in either mode
   const fleetStep = d => {
     if (!fleetNative()) { const at = cards.findIndex(c => cardAt(c) >= fxT - 4); fxT = clamp(cardAt(cards[clamp((at < 0 ? cards.length - 1 : at) + d, 0, cards.length - 1)]), 0, fleetEnd); return; }
@@ -932,18 +857,18 @@
   addEventListener('touchend', endSwipe, { passive: true }); addEventListener('touchcancel', endSwipe, { passive: true });
 
   /* ---------------- hold and drag ----------------
-     Hold (pointer or space): launch on the hero, boost on the track, reassemble in engineering. Drag: turn the craft, slide the fleet.
+     Hold (pointer or space): launch. Drag: slide the fleet. The anatomy has controls of its own.
      A finger has to rest for a moment first, so that a swipe is never taken for a hold. */
-  let holding = false, dragX = null, dragMoved = false, holdTimer = 0, fling = 0, flingAt = 0, heldAt = -1e9, downAt = [0, 0], turnedAt = -1e9;
+  let holding = false, dragX = null, dragMoved = false, holdTimer = 0, fling = 0, flingAt = 0, downAt = [0, 0];
   let hx = innerWidth / 2, hy = innerHeight / 2, rpx = hx, rpy = hy;
-  const interactive = 'a, button, input, select, textarea, label, .sites, .map-node, .spec__tabs, .stock, .rail, .dock, .cmd, .nav, .eng-card';
+  const interactive = 'a, button, input, select, textarea, label, .rail, .dock, .cmd, .nav';
   const startHold = () => { holding = true; swipe = null; drawTip(); document.body.classList.add('holding'); };
   addEventListener('pointerdown', e => {
     dragMoved = false;
     if (!started || busy || e.button > 0 || !e.isPrimary || e.target.closest(interactive)) return;
     const sc = scenes[cur], touch = e.pointerType === 'touch';
     if (sc === fleetSec) { if (!fleetNative()) { dragX = e.clientX; fling = 0; flingAt = e.timeStamp; } return; }
-    if (!sc.dataset.zone || sc.id === 'anatomy') return;
+    if (sc.id !== 'hero') return;
     dragX = e.clientX; downAt = [e.clientX, e.clientY];
     rpx = hx = e.clientX; rpy = hy = e.clientY;                 // the ring starts under the finger
     if (touch) holdTimer = setTimeout(startHold, 170); else startHold();
@@ -957,16 +882,11 @@
     if (sc === fleetSec) {
       if (Math.abs(dx) > 6) dragMoved = true;
       if (dragMoved) { fxT = clamp(fxT - dx, 0, fleetEnd); fleetBack = false; slidAt = performance.now(); dragX = e.clientX; fling = lerp(fling, dx / Math.max(1, e.timeStamp - flingAt), .4); flingAt = e.timeStamp; }
-    } else if (sc.id === 'engineering' && swipe?.axis !== 'y') {
-      if (Math.abs(e.clientX - downAt[0]) > 8) dragMoved = true;
-      if (!dragMoved) return;
-      STAGE.drag += dx * .006; dragX = e.clientX; turnedAt = performance.now();
-      holding = false; document.body.classList.remove('holding');
     }
   });
   function release() {
     if (dragMoved && cur >= 0 && scenes[cur] === fleetSec && performance.now() - flingAt < 80) fxT = clamp(fxT - fling * 320, 0, fleetEnd);      // the cards run on a little when they are let go
-    clearTimeout(holdTimer); if (holding && document.body.classList.contains('coarse')) heldAt = performance.now();              // a long press on a number is not a tap
+    clearTimeout(holdTimer);
     holding = false; dragX = null; document.body.classList.remove('holding'); setTimeout(() => { dragMoved = false; }); }
   addEventListener('pointerup', release); addEventListener('pointercancel', release); addEventListener('blur', release);
   addEventListener('contextmenu', e => { if (holding || (document.body.classList.contains('coarse') && e.target.closest('.scene[data-zone]'))) e.preventDefault(); });
@@ -979,10 +899,10 @@
     if (cmdOpen() || menuOpen() || typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === '/') { e.preventDefault(); openCmd(); return; }
     const sc = scenes[cur], D = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[e.key], S = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (e.key === ' ' && sc.dataset.zone && sc.id !== 'anatomy' && !e.target.closest('a, button, [role="button"]')) {
+    if (e.key === ' ' && sc.id === 'hero' && !e.target.closest('a, button, [role="button"]')) {
       e.preventDefault(); if (holding || e.repeat) return;
-      const r = sc.id === 'hero' && launchpad?.getBoundingClientRect();
-      rpx = hx = r ? r.left + r.width / 2 : innerWidth / 2; rpy = hy = r ? r.top + r.height / 2 : innerHeight / 2;
+      const r = launchpad.getBoundingClientRect();
+      rpx = hx = r.left + r.width / 2; rpy = hy = r.top + r.height / 2;
       startHold(); return;
     }
     if (D) {
@@ -991,7 +911,7 @@
       else if (!e.repeat) go(cur + D);                          // a key held down does not run through the site
     } else if (S && sc === fleetSec) { fleetBack = false; slidAt = 0; fleetStep(S); }
     else if (S && sc.id === 'spec') spec.step(S);
-    else if (S && sc.id === 'engineering') { if (parts.compact()) parts.step(S); else { STAGE.drag -= S * .22; turnedAt = performance.now(); } }
+    else if (S && sc.step) sc.step(S);
     else if (e.repeat) return;
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(N - 1);
@@ -999,47 +919,12 @@
   });
   addEventListener('keyup', e => { if (e.key === ' ') release(); });
 
-  /* ---------------- engineering: numbers, and the card for screens with no room for labels ---------------- */
-  const parts = (() => {
-    const sec = $('#engineering'), stage = $('.eng__stage', sec);
-    const items = BODY.map((b, i) => {
-      const lab = $(`.eng-label[data-part="${b.part}"]`, sec);
-      if (!lab) return null;
-      const no = pad2(i + 1); $('em', lab).textContent = no; lab.dataset.i = i;
-      return { lab, no, name: $('b', lab).textContent, from: $('span', lab).textContent };
-    }).filter(Boolean);
-    const card = document.createElement('div');
-    card.className = 'eng-card'; card.setAttribute('role', 'group'); card.setAttribute('aria-label', 'Body sections');
-    card.innerHTML = `<button data-step="-1" aria-label="Previous part">${icon('<path d="M9 2.5 4.5 7 9 11.5"/>')}</button><div aria-live="polite"><em></em><b></b><span></span></div><button data-step="1" aria-label="Next part">${icon('<path d="M5 2.5 9.5 7 5 11.5"/>')}</button>`;
-    stage.append(card);
-    let at = 0, timer = 0;
-    const show = i => {
-      at = STAGE.part = (i + items.length) % items.length;
-      const it = items[at];
-      items.forEach((x, k) => x.lab.classList.toggle('on', k === at));
-      $('em', card).textContent = it.no; $('b', card).textContent = it.name; $('span', card).textContent = it.from;
-      card.firstElementChild.nextElementSibling.classList.remove('in'); void card.offsetWidth; card.firstElementChild.nextElementSibling.classList.add('in');
-    };
-    const stop = () => { clearInterval(timer); timer = 0; };
-    const compact = () => getComputedStyle(card).display !== 'none';
-    const step = d => { stop(); show(at + d); };
-    card.addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) step(+b.dataset.step); });
-    items.forEach((it, i) => it.lab.addEventListener('click', () => { if (compact() && !dragMoved && performance.now() - heldAt > 60) { stop(); show(i); } }));
-    let sx = null;
-    card.addEventListener('pointerdown', e => { sx = e.clientX; });
-    card.addEventListener('pointerup', e => { if (sx != null && Math.abs(e.clientX - sx) > 40) step(e.clientX < sx ? 1 : -1); sx = null; });
-    // it goes through the parts by itself until the visitor takes over
-    sec.addEventListener('scene:enter', () => { show(0); stop(); if (!REDUCED) timer = setInterval(() => { if (!document.hidden && !holding) show(at + 1); }, 3600); });
-    sec.addEventListener('scene:leave', stop);
-    show(0);
-    return { step, compact };
-  })();
-
   /* ---------------- command palette ---------------- */
   const cmd = $('#cmd'), cmdInput = $('#cmdInput'), cmdList = $('#cmdList');
   const ENTRIES = [
     ...scenes.map((sc, i) => ({ group: 'Scenes', label: sc.dataset.title, tag: pad2(i + 1), find: sc.id, run: () => go(i) })),
     ...SHIPS.map((s, i) => ({ group: 'Craft', label: s.name, tag: `${s.code} · ${s.year}`, find: `${s.cls} ${s.game} ${s.pilots.join(' ')} spec sheet`, run: () => { spec.set(i); go('spec'); } })),
+    ...HQS.map((s, i) => ({ group: 'Cities', label: s.city, tag: s.makes, find: `${s.land} federation headquarters`, run: () => { go(idOf('federation')); $('#federation').show(i); } })),
   ];
   let cmdSel = 0, cmdItems = ENTRIES, cmdBack = null;
   cmdList.setAttribute('role', 'listbox'); cmdInput.setAttribute('role', 'combobox'); cmdInput.setAttribute('aria-controls', 'cmdList'); cmdInput.setAttribute('aria-expanded', 'true');
@@ -1106,8 +991,6 @@
       m.el.style.transform = `translate3d(${m.x}px,0,0)`;
     });
 
-    if (sc.id === 'investors') stock.draw(now);
-
     // interactive 3D scenes
     let ringOn = false, ringP = 0, ringLabel = '';
     if (pull && now - lastPull > pullKeep) { pull *= Math.pow(pullKeep > 500 ? .12 : .004, dt); if (Math.abs(pull) < .01) pull = 0; }   // waits for the next notch, then runs down
@@ -1125,13 +1008,6 @@
       launchpad.style.opacity = 1 - Math.min(1, hp * 8);
       launchpad.style.pointerEvents = hp > .1 ? 'none' : '';
       meter = Math.max(meter, Math.min(1, hp / .84));
-    } else if (sc.id === 'track') {
-      STAGE.boost = lerp(STAGE.boost, holding ? 1 : 0, 1 - Math.pow(.05, dt));
-      ringOn = holding; ringP = STAGE.boost; ringLabel = 'Boost';
-    } else if (sc.id === 'engineering') {
-      STAGE.p = lerp(STAGE.p, holding ? .04 : .6, 1 - Math.pow(holding ? .2 : .35, dt));
-      if (dragX == null && now - turnedAt > 2600) { STAGE.drag = Math.atan2(Math.sin(STAGE.drag), Math.cos(STAGE.drag)) * Math.pow(.25, dt); }   // turns back to where the labels are
-      ringOn = holding; ringP = clamp(1 - (STAGE.p - .04) / .56, 0, 1); ringLabel = 'Assemble';
     }
     if (meter !== meterWas) {
       meterWas = meter;
@@ -1193,14 +1069,7 @@
   /* ---------------------------------------------------------
      STILL PICTURES — shown while there is no 3D to show: no WebGL, three.js blocked, a lost graphics context
      --------------------------------------------------------- */
-  $$('.hero__stage, .track__stage, .eng__stage').forEach(st => {
-    const im = new Image(); im.src = 'assets/craft-still.webp'; im.draggable = false; im.alt = ''; im.className = 'still'; im.decoding = 'async';
-    st.prepend(im);
-  });
-
-  addEventListener('feisar:start', () => {                      // a still picture cannot be turned
-    const p = $('.eng__intro p'); if (p && document.body.classList.contains('no-webgl')) p.textContent = p.textContent.replace(/\s*Drag to .*$/s, '');
-  });
+  { const im = new Image(); im.src = 'assets/craft-still.webp'; im.draggable = false; im.alt = ''; im.className = 'still'; im.decoding = 'async'; $('.hero__stage').prepend(im); }
 
   /* ---------------------------------------------------------
      FORM (simulation — nothing is transmitted)
@@ -1209,11 +1078,11 @@
   const fields = [...form.children].filter(c => c !== formOk);
   formOk.setAttribute('role', 'status'); formOk.insertAdjacentHTML('beforeend', '<button type="button" class="form__again">New request</button>'); formOk.inert = true;
   // an empty form again, with the craft from the spec sheet still chosen
-  const renew = () => { if (!formOk.classList.contains('on')) return; const craft = form.elements.craft.value; formOk.classList.remove('on'); formOk.inert = true; fields.forEach(f => { f.inert = false; }); form.reset(); form.elements.craft.value = craft; };
+  const renew = () => { if (!formOk.classList.contains('on')) return; const craft = form.elements.craft.value; formOk.classList.remove('on'); $('#acquire').classList.remove('sent'); formOk.inert = true; fields.forEach(f => { f.inert = false; }); form.reset(); form.elements.craft.value = craft; };
   form.addEventListener('submit', e => {
     e.preventDefault();
     const ref = 'FSR-' + Math.random().toString(36).slice(2, 6).toUpperCase() + '-' + (Math.random() * 9000 + 1000 | 0);
-    formOk.classList.add('on'); formOk.inert = false; fields.forEach(f => { f.inert = true; });
+    formOk.classList.add('on'); $('#acquire').classList.add('sent'); formOk.inert = false; fields.forEach(f => { f.inert = true; });
     setTimeout(() => scrambleTo($('#formRef'), ref), 300);
   });
   $('.form__again').addEventListener('click', () => { renew(); form.elements.team.focus(); });

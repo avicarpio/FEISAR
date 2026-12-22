@@ -26,7 +26,7 @@ window.FEISAR = (() => {
     {
       id: 'fighter', code: 'AGRC-F', name: 'FEISAR Fighter', league: 'AGRC', year: 2048, game: 'Wipeout 2048', cls: 'Fighter class',
       img: IMG + 'fighter.webp',
-      desc: 'The all-rounder FEISAR spirit with an added punch. A heavy-weapons variant — the hero craft of the AGRC era.',
+      desc: 'The all-rounder FEISAR spirit with an added punch. A heavy-weapons variant: the hero craft of the AGRC era.',
       stats: [['Speed', 5, 10], ['Handling', 6, 10], ['Shield', 8, 10], ['Firepower', 8, 10]],
       tech: [['Class', 'Fighter'], ['Role', 'Heavy weapons / Combat'], ['Status', 'Hero craft, AGRC']],
       pilots: ['Ami Nakajima'], price: 214000000,
@@ -34,7 +34,7 @@ window.FEISAR = (() => {
     {
       id: 'prototype', code: 'AGRC-P', name: 'FEISAR Prototype', league: 'AGRC', year: 2048, game: 'Wipeout 2048', cls: 'Prototype class',
       img: IMG + 'prototype.webp',
-      desc: 'An experimental fuel system that charges from speed pads. Every pad raises its top speed — beyond the stated speed class of any race.',
+      desc: 'An experimental fuel system that charges from speed pads. Every pad raises its top speed, beyond the stated speed class of any race.',
       stats: [['Speed', 11, 10], ['Handling', 7, 10], ['Shield', 4, 10], ['Firepower', 6, 10]],
       tech: [['Class', 'Prototype · Speed'], ['Trait', 'Speed-pad charged top speed'], ['Reset', 'New lap · heavy impact']],
       pilots: ['Classified'], price: null,
@@ -42,7 +42,7 @@ window.FEISAR = (() => {
     {
       id: 'ls5600', code: 'LS-5600', name: 'LS-5600 Mk.IV', league: 'F3600', year: 2052, game: 'Wipeout', cls: 'F3600 League',
       img: IMG + 'ls5600.webp', small: 320,
-      desc: 'Twin side-mounted mid-size engines with enhanced quad fins. The slowest craft of its season — and the most powerful engine on the grid.',
+      desc: 'Twin side-mounted mid-size engines with enhanced quad fins. The slowest craft of its season, and the most powerful engine on the grid.',
       stats: [['Speed', 3, 10], ['Thrust', 8, 10], ['Handling', 10, 10], ['Shield', 3, 10]],
       tech: [['Engine', 'Syrus 2800 Mk.II'], ['Configuration', '2 × 1,400 bhp · super reheat'], ['Stabilisers', 'Pro-Am SR320'], ['Braking', 'Airflow 220 SRBS'], ['Weapons', 'FEISAR 4 Armacall Computer']],
       pilots: ['Sofia de la Rente', 'Paul Jackson'], price: 148900000,
@@ -97,19 +97,20 @@ window.FEISAR = (() => {
     },
   ];
 
+  // the twelve headquarters, in the order the map visits them. part: what the city builds (js/anatomy/systems.js), pictured in assets/parts/
   const HQS = [
-    { code: 'VS', city: 'Västerås', lon: 16.54, lat: 59.61, role: 'Operational HQ 2207 · FX350/400 engineering centre', op: true },
-    { code: 'BX', city: 'Brussels', lon: 4.35, lat: 50.85, role: 'Federal council liaison · "The Muscles Behind Brussels"' },
-    { code: 'BC', city: 'Barcelona', lon: 2.17, lat: 41.39, role: 'Catalan Republic · ceramic-carbon hull composites' },
-    { code: 'LS', city: 'Lisbon', lon: -9.14, lat: 38.72, role: 'Pilot academy & simulation' },
-    { code: 'TL', city: 'Toulouse', lon: 1.44, lat: 43.6, role: 'Thrust chamber assembly' },
-    { code: 'PA', city: 'Paris', lon: 2.35, lat: 48.86, role: 'Federal finance & bonds' },
-    { code: 'AM', city: 'Amsterdam', lon: 4.9, lat: 52.37, role: 'AG field physics' },
-    { code: 'FR', city: 'Frankfurt', lon: 8.68, lat: 50.11, role: 'Telemetry & race operations' },
-    { code: 'WI', city: 'Vienna', lon: 16.37, lat: 48.21, role: 'Stabiliser engineering' },
-    { code: 'TO', city: 'Torino', lon: 7.69, lat: 45.07, role: 'Design studio · form, canopy and livery' },
-    { code: 'WA', city: 'Warsaw', lon: 21.01, lat: 52.23, role: 'Armacall flight and weapons computers' },
-    { code: 'AT', city: 'Athens', lon: 23.73, lat: 37.98, role: 'Shield research' },
+    { city: 'Västerås', land: 'Sweden', lon: 16.54, lat: 59.61, op: true, part: 'keel', makes: 'Hull and final assembly', text: 'Operational headquarters for 2207. Every part arrives here, and leaves as one craft.' },
+    { city: 'Amsterdam', land: 'Netherlands', lon: 4.9, lat: 52.37, left: true, part: 'emitters', makes: 'Lift coils', text: 'Drawn in Amsterdam, wound in Delft. Four of them hold the craft 1.2 metres above the track.' },
+    { city: 'Brussels', land: 'Belgium', lon: 4.35, lat: 50.85, left: true, part: 'bank', makes: 'Capacitors', text: 'Extra power for the hard corners. If the engine dies, they hold the craft up long enough to land.' },
+    { city: 'Paris', land: 'France', lon: 2.35, lat: 48.86, left: true, sum: '€157bn', makes: 'The money', text: 'Budget, shares and federal bonds. This is what Europe has put into the research since 2197.' },
+    { city: 'Lisbon', land: 'Portugal', lon: -9.14, lat: 38.72, part: 'cell', makes: 'Pilot cell', text: 'The strongest part of the craft, and the academy that trains the person inside it.' },
+    { city: 'Barcelona', land: 'Catalan Republic', lon: 2.17, lat: 41.39, part: 'pods', makes: 'Wing pods', text: 'Carbon-ceramic shells for the outer coils, the airbrakes and the jets that turn the craft.' },
+    { city: 'Toulouse', land: 'France', lon: 1.44, lat: 43.6, left: true, part: 'thrust', makes: 'Syrus engine', text: '78 kN of thrust from hydrogen and boron, with no radioactive waste.' },
+    { city: 'Torino', land: 'Italy', lon: 7.69, lat: 45.07, part: 'canopy', makes: 'Design and canopy', text: 'The studio that drew the craft and its colours. It also cuts the nine panes of the canopy.' },
+    { city: 'Frankfurt', land: 'Germany', lon: 8.68, lat: 50.11, part: 'thermal', makes: 'Cold plant', text: 'The lift coils only work at −233 °C. This tray keeps them there, right beside the engine.' },
+    { city: 'Vienna', land: 'Austria', lon: 16.37, lat: 48.21, part: 'core', makes: 'Balance wheel', text: '42 kg in a vacuum, turning 700 times a second. It is why a FEISAR handles like nothing else.' },
+    { city: 'Warsaw', land: 'Poland', lon: 21.01, lat: 52.23, part: 'armacall', makes: 'Flight computer', text: 'Three identical cards vote on every move, 4,000 times a second. Two have to agree.' },
+    { city: 'Athens', land: 'Greece', lon: 23.73, lat: 37.98, left: true, part: 'shield', makes: 'Shield', text: 'A skin of charged air around the craft. It takes the hit instead of the hull.' },
   ];
 
   // helmet: colours of the shell, its stripe and its lower edge, from the livery of the craft
@@ -122,19 +123,5 @@ window.FEISAR = (() => {
     { name: 'Riley Webb', league: 'FX400', years: '2207', note: 'Races the FX350 and the FX400', ship: 'fx350', result: 'Flies the craft you can launch here', helmet: ['#2f9fe0', '#ffffff', '#f2b51d'] },
   ];
 
-  // engineering scene: the nine body sections in reading order. side: column of the label; at: where on the part its
-  // line ends (from the centre of the part, in model units)
-  const BODY = [
-    { part: 'canopy_glass', side: 'r', at: [.2, .1, .2] },
-    { part: 'canopy_frame', side: 'r', at: [.2, .1, .3] },
-    { part: 'cockpit', side: 'r', at: [0, .05, .1] },
-    { part: 'side_R', side: 'r', at: [0, .1, 2.1] },
-    { part: 'nose', side: 'r', at: [.1, .1, 1] },
-    { part: 'rear', side: 'l', at: [-.9, .1, 0] },
-    { part: 'hull', side: 'l', at: [-.6, 0, -1.6] },
-    { part: 'side_L', side: 'l', at: [-.4, .1, -1.2] },
-    { part: 'glow', side: 'l', at: [0, -.4, 1.27] },
-  ];
-
-  return { SHIPS, HQS, PILOTS, BODY };
+  return { SHIPS, HQS, PILOTS };
 })();

@@ -12,15 +12,12 @@
 /assets/models/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
-/assets/ships/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-
 /assets/fonts/*
   Cache-Control: public, max-age=2592000
 
 /assets/brand/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
-# pictures that lie directly in assets/
+# every picture: craft, parts and stills
 /assets/*.webp
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

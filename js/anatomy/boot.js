@@ -7,4 +7,4 @@ const enter = below => { active = true; load().then(a => { if (active) a?.enter(
 section.addEventListener('scene:enter', e => enter((e.detail?.from ?? -1) > order.indexOf(section)));
 if (section.classList.contains('is-active')) enter(false);      // the page opened on this scene before this file had loaded
 section.addEventListener('scene:leave', () => { active = false; window.FEISAR_ANATOMY?.leave(); });
-for (const id of ['unity', 'fleet', 'spec', 'statement', 'heritage']) document.getElementById(id)?.addEventListener('scene:enter', () => setTimeout(() => load().then(a => a?.prepare()), 1400));
+for (const id of ['federation', 'fleet', 'spec', 'pilots']) document.getElementById(id)?.addEventListener('scene:enter', () => setTimeout(() => load().then(a => a?.prepare()), 1400));

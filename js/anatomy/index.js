@@ -62,7 +62,8 @@ export class Anatomy {
   enter(below = false) { this.active = true; this.coast = true; this.below = below; this.point0 = null; this.t = 0; this.last = 0; this.touched = false; this.unflatten(); this.reset(); if (this.flat) return; this.pause(); this.prepare().catch(e => { console.error('anatomy', e); this.flatten(); }); if (this.built) this.arrive(); }
   leave() { this.active = false; this.tour(false); this.phase = null; this.tip(null); for (const t of Object.values(this.el?.tag || {})) for (const e of [t.el, t.line, t.dot]) e.classList.remove('on'); if (this.built) { this.reset(); if (!this.flat) { this.craft.snap(); this.stage.rest(); } } }
   reset() { this.sel = this.chapter = null; this.home(); Object.assign(this.cam, this.goal); this.vel = {}; if (this.craft) { this.craft.select(null); this.craft.setOpen(false); this.craft.setField(false); this.craft.brakeOn = false; } this.ui(); }
-  arrive() { this.layout(); this.home(); Object.assign(this.cam, this.goal); this.cur = this.fitS; this.phase = 'hold'; this.phaseT = 0; this.dirty = 9; if (REDUCED) { this.craft.setOpen(true); this.phase = null; this.ui(); } }
+  /** without motion it is open from the start, so that the frame is measured around the open craft */
+  arrive() { if (REDUCED) this.craft.setOpen(true); this.layout(); this.home(); Object.assign(this.cam, this.goal); this.cur = this.fitS; this.phase = REDUCED ? null : 'hold'; this.phaseT = 0; this.dirty = 9; if (REDUCED) this.ui(); }
   /** the visitor has taken over: the camera is theirs, but the craft still opens when its time comes */
   touch() { if (!this.touched) { this.touched = true; this.section.classList.add('is-touched'); } this.dirty = Math.max(this.dirty, 2); }
 

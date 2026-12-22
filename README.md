@@ -3,16 +3,16 @@
 An unofficial, non-commercial **Wipeout fan site** that imagines FEISAR — Federal European Industrial
 Science and Research — as a real European agency selling its anti-gravity racing craft.
 
-- **Interface:** no page scroll. Fifteen full-screen scenes, navigated with the wheel, swipes, arrow keys,
+- **Interface:** no page scroll. Nine full-screen scenes, navigated with the wheel, swipes, arrow keys,
   number keys, the side rail, the menu or the command palette (`/` or Ctrl+K), with a warp transition.
-- **Order:** launch, federation, heritage, fleet, spec sheet, test run, engineering, anatomy, pilots, Europe,
-  statement, research, investors, acquire, credits. Scene numbers come from this order; the HTML holds none.
-- **3D scenes (Three.js):** hold the pointer or Space on the launch scene to fire up and launch the FX350,
-  hold to boost on the test run, drag to turn and hold to reassemble the exploded engineering view, and take the
-  craft apart piece by piece in the anatomy scene.
+- **Order:** launch, federation, fleet, spec sheet, anatomy, pilots, research, acquire, credits. Scene numbers
+  come from this order; the HTML holds none. Addresses of scenes that no longer exist (`MOVED` in `js/main.js`)
+  lead to the one that took their place.
+- **3D scenes (Three.js):** hold the pointer or Space on the launch scene to fire up and launch the FX350, and
+  take the craft apart piece by piece in the anatomy scene.
+- **Federation:** a map of the twelve headquarters. Each city shows the part it builds and opens it in the anatomy.
 - **Fleet:** every FEISAR craft from AGRC 2048 to FX350 Fury, with in-game stats and a spec sheet.
-- **Lore:** heritage, twelve headquarters, pilots, research and investor relations, plus an acquisition form.
-  The form is a simulation and sends nothing.
+- **Lore:** pilots, research and investment, and an order form that is a simulation and sends nothing.
 
 ## Run
 
@@ -28,8 +28,10 @@ Then open http://localhost:8097. There is no build step; `npm run build` only co
 
 - `index.html`: every scene, in order.
 - `css/style.css`: the interface. `--page-x` (side margin), `--head` (header band) and `--dock` (bottom band) place
-  every scene. `css/engineering.css` and `css/anatomy.css` belong to those two scenes.
-- `js/main.js`: navigation, content and controls. `js/world.js`: the 3D scenes. `js/data.js`: craft, pilots, cities.
+  every scene. `css/anatomy.css` belongs to the anatomy scene.
+- `js/main.js`: navigation, content and controls. `js/world.js`: the launch scene. `js/anatomy/`: the anatomy scene.
+  `js/data.js`: craft, pilots, cities.
+- `assets/parts/`: the part each city builds, rendered from the anatomy models.
 - `_headers`: response headers for Cloudflare Pages. `favicon.svg`, `favicon.ico`, `apple-touch-icon.png` and
   `og.jpg` (link preview, 1200 x 630).
 

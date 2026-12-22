@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FEISAR | Strength in Unity · Unofficial Wipeout fan site</title>
-  <meta name="description" content="An unofficial Wipeout fan site that imagines FEISAR as a real European agency: launch the FX350 in 3D, take it apart, and read up on the fleet, the pilots and the history from 2048 to 2207.">
+  <meta name="description" content="An unofficial Wipeout fan site that imagines FEISAR as a real European agency: launch the FX350 in 3D, take it apart, and meet the fleet, the pilots and the cities that build it, from 2048 to 2207.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="FEISAR · unofficial fan site">
   <meta property="og:title" content="FEISAR | Strength in Unity">
@@ -23,7 +23,6 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/engineering.css">
   <link rel="stylesheet" href="css/anatomy.css">
   <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -71,7 +70,7 @@
     <button type="button" class="hint mono" id="hint" data-next><span class="sr" id="hintGo">Next scene. </span><i class="hint__key" id="hintKey">↓</i><span class="hint__body"><span id="hintTxt">Scroll to continue</span><i class="hint__meter"><b id="hintMeter"></b></i></span></button>
     <div class="scount" id="scount" data-next aria-hidden="true">
       <svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="26"/><circle class="arc" id="scArc" cx="30" cy="30" r="26"/></svg>
-      <b id="scNum">01</b><span id="scTot">/15</span>
+      <b id="scNum">01</b><span id="scTot">/09</span>
     </div>
     <button class="next-btn" data-next aria-label="Next scene"><span class="mono">Next</span><i>↓</i></button>
   </div>
@@ -101,13 +100,11 @@
       <span class="nav__jp">EST. 2036</span>
     </a>
     <nav class="nav__links" id="navLinks" aria-label="Main">
-      <a href="#unity">Federation</a>
-      <a href="#heritage">Heritage</a>
+      <a href="#federation">Federation</a>
       <a href="#fleet">Fleet</a>
       <a href="#spec">Spec sheet</a>
-      <a href="#engineering">Engineering</a>
       <a href="#anatomy">Anatomy</a>
-      <a href="#network">Europe</a>
+      <a href="#pilots">Pilots</a>
       <a href="#research">Research</a>
     </nav>
     <div id="navAll" class="nav__all"></div>
@@ -138,7 +135,7 @@
           </p>
           <div class="hero__cta reveal-line">
             <a href="#fleet" class="btn btn--blue magnetic"><span><span class="long">Explore </span>the fleet</span><i class="chev">›</i></a>
-            <a href="#spec" class="btn btn--line magnetic"><span>Technical data</span></a>
+            <a href="#anatomy" class="btn btn--line magnetic"><span>Look inside</span></a>
           </div>
         </div>
 
@@ -158,70 +155,35 @@
           <i></i><i></i><i></i>
           <b>Hold</b><span class="mono">to launch</span>
         </div>
-        <div class="hero__readout mono">
-          <div><span>Velocity · km/h</span><b id="roVel">0</b></div>
-          <div><span>Field · %</span><b id="roFld">0</b></div>
-          <div><span>Camera</span><b id="roCam">A-01</b></div>
-        </div>
-        <div class="hero__side mono"><span>LAT 59.6099° N</span><span>LON 16.5448° E</span><span class="live">● Operational HQ · Västerås</span></div>
-        
+        <div class="hero__speed" id="heroSpeed" aria-hidden="true"><b id="roVel">0</b><span class="mono">km/h</span></div>
       </div>
     </section>
 
-    <!-- ============ UNITY / MISSION ============ -->
-    <section class="scene unity" id="unity" data-title="Federation">
-      <div class="wrap">
-        <div class="unity__grid">
-          <div>
-            <span class="section-num">The federation</span>
-            <h2 class="h2"><span class="scramble">Europe's</span><br><span class="scramble hl">anti-gravity</span><br><span class="scramble">agency.</span></h2>
+    <!-- ============ FEDERATION (who builds what) ============ -->
+    <section class="scene federation" id="federation" data-title="Federation">
+      <div class="wrap federation__wrap">
+        <div class="federation__text">
+          <span class="section-num">The federation</span>
+          <h2 class="h2"><span class="scramble">Twelve cities.</span><br><span class="scramble hl">One craft.</span></h2>
+          <p class="reveal">Pierre Belmondo made the first anti-gravity flight in 2035. A year later Europe had its own agency, and the whole continent still builds every craft.</p>
+        </div>
+        <div class="site reveal" id="site" role="group" aria-label="Headquarters">
+          <div class="site__pic" id="sitePic" aria-hidden="true"></div>
+          <div class="site__txt" aria-live="polite">
+            <span class="mono site__no" id="siteNo"></span>
+            <b class="site__city" id="siteCity"></b>
+            <span class="site__makes" id="siteMakes"></span>
+            <p id="siteText"></p>
           </div>
-          <div class="unity__text">
-            <p class="lead reveal">Europe built its own anti-gravity agency in 2036. When the older Foundation for European Anti-Gravity Research closed in 2042, FEISAR carried its work on alone.</p>
-            <p class="reveal" style="--d:1">FEISAR is funded by the member states of the European Federation, and every chassis we build carries parts from each of them.</p>
-            <p class="reveal" style="--d:2"><strong>Control</strong> comes before top speed. It turns rookies into champions, and it has earned FEISAR the most loyal following in anti-gravity racing.</p>
+          <div class="site__foot">
+            <button type="button" data-step="-1" aria-label="Previous city">←</button><button type="button" data-step="1" aria-label="Next city">→</button>
+            <a class="site__go" id="siteGo" href="#anatomy">See it in the craft</a>
           </div>
         </div>
-
-        <div class="unity__band">
-          <div class="unity__ring reveal" data-tilt data-depth=".5">
-            <div class="unity__ring-inner">
-              <svg viewBox="0 0 220 220"><g class="ring-rot" id="unityRing"></g><g class="ring-rot ring-rot--rev" id="unityCodes"></g></svg>
-              <div class="unity__ring-label"><b>12</b><span class="mono">HQ · one team</span></div>
-            </div>
-          </div>
-          <div class="values">
-            <article class="value reveal" style="--d:0"><span class="value__n mono">I</span><h3>Handling first</h3><p>Easy to fly is the oldest rule in the agency. Most corners need no airbrake at all.</p></article>
-            <article class="value reveal" style="--d:1"><span class="value__n mono">II</span><h3>Public science</h3><p>Racing pays for research, and research wins races. What we learn goes back to the Federation that funds it.</p></article>
-            <article class="value reveal" style="--d:2"><span class="value__n mono">III</span><h3>Durability</h3><p>A race is won by those who are still flying at the end. FEISAR craft are built to finish and to bring the pilot home.</p></article>
-            <article class="value reveal" style="--d:3"><span class="value__n mono">IV</span><h3>E-Unity</h3><p>Twelve headquarters, one team. One livery: blue, yellow and white.</p></article>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ HERITAGE ============ -->
-    <section class="scene heritage" id="heritage" data-title="Heritage">
-      <div class="wrap">
-        <div class="section-head--split">
-          <div>
-            <span class="section-num">Heritage</span>
-            <h2 class="h2"><span class="scramble">Two centuries</span><br><span class="scramble hl">of pride.</span></h2>
-          </div>
-          <p class="reveal">On the grid of every anti-gravity league ever held. We lost most of them, came back to all of them, and won in 2164.</p>
-        </div>
-        <div class="tl" id="tl">
-          <div class="tl__line"><span id="tlFill"></span></div>
-          <div class="tl__item reveal"><b>2017</b><h4>The Foundation</h4><p>The Foundation for European Anti-Gravity Research opens. It is FEISAR's predecessor.</p></div>
-          <div class="tl__item reveal"><b>2035</b><h4>First flight</h4><p>Director Pierre Belmondo pilots the world's first anti-gravity craft in the Nevada desert.</p></div>
-          <div class="tl__item reveal"><b>2036</b><h4>FEISAR founded</h4><p>The European Federation sets up its own agency. It takes over all the work when the Foundation closes in 2042.</p></div>
-          <div class="tl__item reveal"><b>2048</b><h4>AGRC</h4><p>Speed, Agility, Fighter and Prototype craft compete in the Anti-Gravity Racing Championship.</p></div>
-          <div class="tl__item reveal"><b>2052</b><h4>F3600</h4><p>The LS-5600 Mk.IV debuts with twin side-mounted Syrus engines and quad fins.</p></div>
-          <div class="tl__item reveal"><b>2097</b><h4>F5000</h4><p>“Excellent turning ability and easy to control”: the benchmark beginner craft.</p></div>
-          <div class="tl__item reveal"><b>2116</b><h4>F7200</h4><p>The strongest thrust on the grid, and shields equal to the toughest.</p></div>
-          <div class="tl__item reveal tl__item--gold"><b>2164</b><h4>Champions</h4><p>LS-59 and Daniel Johnson win the AG Racing League, the team's finest hour.</p></div>
-          <div class="tl__item reveal"><b>2197</b><h4>FX300</h4><p>FEISAR returns after the F9000 collapse with an agile, high-thrust chassis.</p></div>
-          <div class="tl__item reveal"><b>2207</b><h4>FX350 / FX400</h4><p>Designed in Torino, engineered in Västerås. Best-handling race chassis of the FX series.</p></div>
+        <div class="federation__map">
+          <svg viewBox="0 0 600 560" id="mapSvg" role="group" aria-label="Map of the twelve headquarters">
+            <g id="mapDots" aria-hidden="true"></g><g id="mapLinks" aria-hidden="true"></g><g id="mapNodes"></g>
+          </svg>
         </div>
       </div>
     </section>
@@ -231,16 +193,12 @@
       <div class="fleet__pin" id="fleetPin">
         <div class="fleet__head wrap">
           <div>
-            <span class="section-num">The fleet<span class="long"> · AGRC 2048 to FX400 2207</span></span>
+            <span class="section-num">The fleet<span class="long"> · 2048 to 2207</span></span>
             <h2 class="h2"><span class="scramble">Every FEISAR</span> <span class="scramble hl">ever raced.</span></h2>
           </div>
-          <div class="fleet__meta">
-            <div class="fleet__count mono"><b id="fleetIdx">01</b> / <span id="fleetTotal">11</span></div>
-            <div class="fleet__progress"><span id="fleetProg"></span></div>
-          </div>
         </div>
+        <div class="wrap fleet__years" id="fleetYears" role="group" aria-label="Seasons"><i class="fleet__line" aria-hidden="true"><b id="fleetProg"></b></i>        </div>
         <div class="fleet__track" id="fleetTrack"></div>
-        <div class="fleet__bgtype" aria-hidden="true">FEISAR FEDERAL FLEET</div>
       </div>
     </section>
 
@@ -293,50 +251,6 @@
       </div>
     </section>
 
-    <!-- ============ TRACK (3D) ============ -->
-    <section class="scene track" id="track" data-title="Test run" data-zone="track">
-      <div class="track__stage">
-        <div class="tword">Faster</div>
-        <div class="tword">Fitter</div>
-        <div class="tword tword--blue">FEISAR</div>
-        <div class="track__hud">
-          <div class="track__hud-l">
-            <span class="mono"><span class="long">Federal test circuit · </span>lap time</span>
-            <b id="tkTime">00:38.20</b>
-            <span class="mono"><span class="long">Test </span>lap <em id="tkLap">1</em> · FX350<span class="long"> · no traffic</span></span>
-          </div>
-          <div class="track__hud-r">
-            <div class="track__speed"><b id="tkSpeed">0000</b><span class="mono">km/h</span></div>
-            <div class="track__bar"><i id="tkBar"></i></div>
-          </div>
-        </div>
-        <div class="track__caption">
-          <span class="section-num">Test run · FX350 · Rapier class</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ ENGINEERING (3D exploded view) ============ -->
-    <section class="scene eng" id="engineering" data-title="Engineering" data-zone="eng">
-      <div class="eng__stage">
-        <div class="eng__intro">
-          <span class="section-num">Engineering · FX350</span>
-          <h2 class="h2"><span class="scramble">Eight nations,</span><br><span class="scramble hl">one body.</span></h2>
-          <p>Nine body sections, each built in a different city and joined in Västerås. Drag to turn the craft, hold to put it back together.</p>
-        </div>
-        <svg class="eng-lines" aria-hidden="true"></svg>
-        <div class="eng-label" data-part="canopy_glass"><i></i><div><em>01</em><b>Canopy</b><span>Torino · Italy</span></div></div>
-        <div class="eng-label" data-part="canopy_frame"><i></i><div><em>02</em><b>Canopy frame</b><span>Helsinki · Finland</span></div></div>
-        <div class="eng-label" data-part="cockpit"><i></i><div><em>03</em><b>Pilot cell</b><span>Lisbon · Portugal</span></div></div>
-        <div class="eng-label" data-part="nose"><i></i><div><em>04</em><b>Nose cone</b><span>Gothenburg · Sweden</span></div></div>
-        <div class="eng-label" data-part="side_R"><i></i><div><em>05</em><b>Port wing pod</b><span>Barcelona · Catalan Republic</span></div></div>
-        <div class="eng-label" data-part="side_L"><i></i><div><em>06</em><b>Starboard wing pod</b><span>Stuttgart · Germany</span></div></div>
-        <div class="eng-label" data-part="rear"><i></i><div><em>07</em><b>Thrust housing</b><span>Toulouse · France</span></div></div>
-        <div class="eng-label" data-part="glow"><i></i><div><em>08</em><b>AG field emitters</b><span>Delft · Netherlands</span></div></div>
-        <div class="eng-label" data-part="hull"><i></i><div><em>09</em><b>Monocoque</b><span>Västerås · Sweden</span></div></div>
-      </div>
-    </section>
-
     <!-- ============ ANATOMY (cutaway, js/anatomy: drawn in the site's own canvas) ============ -->
     <section class="scene anatomy" id="anatomy" data-title="Anatomy" data-zone="anatomy">
       <div class="anat__stage" role="img" aria-label="Cutaway of the FX350. Use the numbered buttons to visit its sixteen systems; plus and minus zoom."></div>
@@ -379,38 +293,6 @@
       </div>
     </section>
 
-    <!-- ============ NETWORK ============ -->
-    <section class="scene network" id="network" data-title="Europe">
-      <div class="wrap network__wrap">
-        <div class="network__text">
-          <span class="section-num">Twelve headquarters</span>
-          <h2 class="h2"><span class="scramble">One star</span><br><span class="scramble hl">per city.</span></h2>
-          <p class="reveal">FEISAR has no single home. By federal charter the team rotates between twelve headquarters, one for every star of the Federation. Operational HQ for 2207: <strong>Västerås</strong>.</p>
-          <ul class="sites" id="sitesList"></ul>
-        </div>
-        <div class="network__map reveal">
-          <svg viewBox="0 0 600 560" id="mapSvg" aria-label="Map of FEISAR headquarters">
-            <g id="mapDots"></g><g id="mapLinks"></g><g id="mapNodes"></g>
-          </svg>
-          <div class="map__info mono" id="mapInfo">SELECT A HEADQUARTERS</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ STATEMENT (FX400) ============ -->
-    <section class="scene statement" id="statement" data-title="Statement">
-      <div class="statement__bg" data-depth="-1.4" aria-hidden="true">E-UNITY</div>
-      <img class="statement__craft" src="assets/ships/fx350-craft.webp" alt="" decoding="async" fetchpriority="low" draggable="false" data-depth=".6">
-      <div class="wrap">
-        <span class="section-num">Statement · Västerås, Sweden · 2207</span>
-        <blockquote class="statement__quote reveal">
-          <span class="q">“</span>Italian design, Swedish engineering, Catalan composites, and a component from
-          <em>every member state of the Federation.</em><span class="q">”</span>
-        </blockquote>
-        <div class="statement__by reveal" style="--d:1"><b>Nyla Ostrander-Vey</b><span class="mono">Galactic Engineer · FEISAR Delegate 2207</span></div>
-      </div>
-    </section>
-
     <!-- ============ RESEARCH ============ -->
     <section class="scene research" id="research" data-title="Research">
       <div class="wrap">
@@ -419,14 +301,14 @@
             <span class="section-num">Research &amp; investment</span>
             <h2 class="h2"><span class="scramble">Every euro</span><br><span class="scramble hl">flies further.</span></h2>
           </div>
-          <p class="reveal">Like Europe's great space agencies, FEISAR runs on member-state contributions and returns them as contracts, jobs and knowledge. Our geo-return charter guarantees every nation gets back what it invests.</p>
+          <p class="reveal">Like Europe's great space agencies, FEISAR runs on what its member states put in, and gives it back as contracts, jobs and knowledge. Racing pays for research, and research wins races.</p>
         </div>
 
         <div class="counters">
           <div class="counter reveal" style="--d:0"><b data-count="157" data-prefix="€" data-suffix="bn">0</b><span>Research investment, 2197 to 2207</span></div>
           <div class="counter reveal" style="--d:1"><b data-count="4.2" data-decimals="1" data-prefix="×">0</b><span>Return per euro invested</span></div>
-          <div class="counter reveal" style="--d:2"><b data-count="1632" data-suffix=" km/h">0</b><span>FX350 top speed</span></div>
-          <div class="counter reveal" style="--d:3"><b data-count="159">0</b><span>Years on the grid</span></div>
+          <div class="counter reveal" style="--d:2"><b data-count="49" data-suffix="%">0</b><span>Of all revenue goes into research</span></div>
+          <div class="counter reveal" style="--d:3"><b data-count="2418.6" data-decimals="2" data-prefix="€">0</b><span>One FSR.EU share. In 2036 it cost €96</span></div>
         </div>
 
         <div class="research__grid">
@@ -448,35 +330,6 @@
       </div>
     </section>
 
-    <!-- ============ INVESTORS ============ -->
-    <section class="scene investors" id="investors" data-title="Investors">
-      <div class="wrap">
-        <div class="section-head--split">
-          <div>
-            <span class="section-num">Investor relations</span>
-            <h2 class="h2"><span class="scramble">Invest in</span> <span class="scramble hl">velocity.</span></h2>
-          </div>
-          <p class="reveal">FEISAR Federal Bonds and FSR.EU equity let European citizens own a share of the future. Returns reinvested in fundamental research since 2036.</p>
-        </div>
-        <div class="stock reveal">
-          <div class="stock__head">
-            <div>
-              <div class="mono dim">FSR.EU · Euronext Federal</div>
-              <div class="stock__price"><span id="stockPrice">2,418.60</span> <small id="stockDelta" class="up">▲ 1.82%</small></div>
-            </div>
-            <div class="stock__tabs mono"><button class="on">1D</button><button>1M</button><button>1Y</button><button>MAX</button></div>
-          </div>
-          <canvas id="stockCanvas" role="img" aria-label="Share price"></canvas>
-        </div>
-        <div class="ir-grid">
-          <div class="ir reveal" style="--d:0"><span class="mono dim">Revenue 2206</span><b><small class="cur">€</small>38.4 bn</b><i class="up">▲ 9.1%</i></div>
-          <div class="ir reveal" style="--d:1"><span class="mono dim">Craft delivered</span><b>44</b><i class="up">▲ 22%</i></div>
-          <div class="ir reveal" style="--d:2"><span class="mono dim">R&amp;D / revenue</span><b>49%</b><i class="up">Industry high</i></div>
-          <div class="ir reveal" style="--d:3"><span class="mono dim">Credit rating</span><b>AAA</b><i>Stable</i></div>
-        </div>
-      </div>
-    </section>
-
     <!-- ============ ACQUIRE ============ -->
     <section class="scene acquire" id="acquire" data-title="Acquire">
       <div class="acquire__stripes" data-depth="-.8" aria-hidden="true"></div>
@@ -484,7 +337,9 @@
         <div>
           <span class="section-num">Acquisition</span>
           <h2 class="h2 h2--xl"><span class="scramble">Order</span><br><span class="scramble hl">your craft.</span></h2>
-          <p class="reveal">Tell us your team, your pilot and the craft you want. Requests are reviewed by the Directorate of Racing Programmes. A pilot licence (Venom class or above) is required. Delivery from Västerås takes 18 weeks.</p>
+          <p class="reveal">For licensed pilots, Venom class or above. Delivered from Västerås in 18 weeks.</p>
+          <div class="acquire__craft reveal" id="acqCraft" style="--d:1" data-depth=".4"></div>
+          <div class="acquire__tag reveal" style="--d:2"><b id="acqName"></b><span class="price" id="acqPrice"></span></div>
         </div>
         <form class="form reveal" id="acqForm" autocomplete="off">
           <div class="form__row"><label><span class="mono">Team / organisation</span><input required name="team" placeholder="e.g. Velocity Racing Team"></label></div>
@@ -514,9 +369,9 @@
         <p class="mono dim">Federal European Industrial Science and Research<br>Operational HQ 2207 · Västerås · European Federation</p>
       </div>
       <div class="footer__cols">
-        <div><h5 class="mono">Fleet</h5><a href="#fleet" data-ship="0">AGRC 2048</a><a href="#fleet" data-ship="4">F3600 to F9000</a><a href="#fleet" data-ship="8">FX300 to FX400</a><a href="#spec">Spec sheet</a></div>
-        <div><h5 class="mono">Federation</h5><a href="#unity">About</a><a href="#heritage">Heritage</a><a href="#network">Headquarters</a><a href="#investors">Investors</a></div>
-        <div><h5 class="mono">FX350</h5><a href="#track">Test run</a><a href="#engineering">Engineering</a><a href="#anatomy">Anatomy</a><a href="#acquire">Acquire</a></div>
+        <div><h5 class="mono">Fleet</h5><a href="#fleet" data-ship="0">AGRC 2048</a><a href="#fleet" data-ship="4">F3600 to F9000</a><a href="#fleet" data-ship="8">FX300 to FX400</a></div>
+        <div><h5 class="mono">FX350</h5><a href="#spec">Spec sheet</a><a href="#anatomy">Anatomy</a><a href="#acquire">Order one</a></div>
+        <div><h5 class="mono">Agency</h5><a href="#federation">Federation</a><a href="#pilots">Pilots</a><a href="#research">Research</a></div>
       </div>
     </div>
 
