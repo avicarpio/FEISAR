@@ -210,13 +210,17 @@ function brake(a, G, sd, S) {
     const b = B(p, .080, -.885), e = B(p, .040, -1.285), d = unit(sub(e, b)), L = Math.hypot(...sub(e, b)), k = s => add(b, d, s);
     a.part(`${S} brake · ram ${i}`, 'Roller-screw ram: throws the brake open in a tenth of a second.');
     for (const f of [-.0165, .0165]) a.box(M(add(add(b, PE, f), PN, -.004)), [.006, .030, .032], { mat: 'titan', dir: FWD, up: M(PN) }); a.box(M(B(p, Q - .008, -.879)), [.060, .006, .046], { mat: 'titan', dir: FWD, up: M(PN) }); heads(a, sd, [-.024, .024].flatMap(f => [-.016, .016].map(g => [B(p + f, Q - .011, -.879 + g), PN])), .0046, .0035, 'gun');
+    const on = port ? 'brakeR' : 'brakeL', foot = M(b), head = M(e);
+    a.follow(on, foot, head, 'foot', () => {
     a.cyl(M(add(b, PE, -.022)), M(add(b, PE, .022)), .0062, { mat: 'steel', seg: 10 }); a.cyl(M(add(b, PE, -.0125)), M(add(b, PE, .0125)), .0125, { mat: 'steel', seg: 16 });
     a.lathe(M(b), M(d), [[.004, 0], [.004, .008], [.016, .0085], [.018, .0165], [.022, .0175], [.070, .0175], [.074, .0165], [.074, 0]], { mat: 'dark', seg: 22 }); a.lathe(M(k(.028)), M(d), Array.from({ length: 19 }, (_, f) => [f * .0022, f % 3 === 0 ? .0172 : .0190]), { mat: 'gun', seg: 18 });
     a.lathe(M(b), M(d), [[.074, 0], [.074, .0150], [.078, .0155], [.214, .0155], [.218, .0145], [.218, 0]], { mat: 'white', seg: 20 }); for (const s of [.082, .204]) a.cyl(M(k(s)), M(k(s + .006)), .0168, { mat: 'steel', seg: 18, ch: 0 }); for (let f = 0; f < 4; f++) { const w = f * TAU / 4 + .78, v = add(PE.map(c => c * Math.cos(w)), cross(d, PE), Math.sin(w)); a.cyl(M(add(k(.076), v, .0172)), M(add(k(.216), v, .0172)), .0018, { mat: 'steel', seg: 6, ch: 0 }); }
-    a.cyl(M(k(.218)), M(k(.226)), .0105, { mat: 'gold', seg: 16 }); a.cyl(M(k(.222)), M(k(L - .020)), .0078, { mat: 'steel', seg: 16 });
+    a.cyl(M(k(.218)), M(k(.226)), .0105, { mat: 'gold', seg: 16 });
+    });
+    a.follow(on, foot, head, 'head', () => { a.cyl(M(k(.095)), M(k(L - .020)), .0078, { mat: 'steel', seg: 16 });
     // rod end, clevis and the pad that bolts to the brake plate
-    a.cyl(M(k(L - .034)), M(k(L - .022)), .0110, { mat: 'gun', seg: 6 }); a.cyl(M(add(e, PE, -.0075)), M(add(e, PE, .0075)), .0118, { mat: 'steel', seg: 16 }); a.cyl(M(add(e, PE, -.020)), M(add(e, PE, .020)), .0052, { mat: 'steel', seg: 10 });
-    a.part(`${S} brake · plate clevis ${i}`, 'Bolts to the inside of the yellow hatch.'); for (const f of [-.0130, .0130]) a.box(M(add(add(e, PE, f), PN, .003)), [.007, .024, .026], { mat: 'gun', dir: FWD, up: M(PN) }); a.box(M(B(p, .0245, -1.285)), [.066, .005, .074], { mat: 'titan', dir: FWD, up: M(PN) }); heads(a, sd, [-.026, .026].flatMap(f => [-.028, 0, .028].map(g => [B(p + f, .027, -1.285 + g), IN])), .0044, .003, 'gun'); heads(a, sd, [[add(e, PE, .020), PE], [add(e, PE, -.020), PE.map(v => -v)]], .0075, .004, 'gun');
+    a.cyl(M(k(L - .034)), M(k(L - .022)), .0110, { mat: 'gun', seg: 6 }); a.cyl(M(add(e, PE, -.0075)), M(add(e, PE, .0075)), .0118, { mat: 'steel', seg: 16 }); a.cyl(M(add(e, PE, -.020)), M(add(e, PE, .020)), .0052, { mat: 'steel', seg: 10 }); });
+    a.part(`${S} brake · plate clevis ${i}`, 'Bolts to the inside of the yellow hatch.'); a.follow(on, foot, head, 'ride', () => { for (const f of [-.0130, .0130]) a.box(M(add(add(e, PE, f), PN, .003)), [.007, .024, .026], { mat: 'gun', dir: FWD, up: M(PN) }); a.box(M(B(p, .0245, -1.285)), [.066, .005, .074], { mat: 'titan', dir: FWD, up: M(PN) }); heads(a, sd, [-.026, .026].flatMap(f => [-.028, 0, .028].map(g => [B(p + f, .027, -1.285 + g), IN])), .0044, .003, 'gun'); heads(a, sd, [[add(e, PE, .020), PE], [add(e, PE, -.020), PE.map(v => -v)]], .0075, .004, 'gun'); });
   }
   // legs from the tray to the root girder
   a.part(`${S} brake · tray struts`, 'Send the brake load down to the root girder: 1.7 g at 600 km/h.');

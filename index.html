@@ -9,16 +9,20 @@
   <meta property="og:site_name" content="FEISAR · unofficial fan site">
   <meta property="og:title" content="FEISAR | Strength in Unity">
   <meta property="og:description" content="An unofficial Wipeout fan site: launch the FX350 in 3D, take it apart, and meet every FEISAR ever raced.">
-  <meta property="og:image" content="og.jpg">
+  <meta property="og:url" content="https://feisar.pages.dev/">
+  <meta property="og:image" content="https://feisar.pages.dev/og.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="The blue and yellow FEISAR FX350 beside the words Strength in Unity">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#ffffff">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Saira:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=2207">
+  <link rel="canonical" href="https://feisar.pages.dev/">
+  <link rel="preload" href="assets/fonts/michroma.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/saira.woff2" as="font" type="font/woff2" crossorigin>
+  <!-- only the small technical face comes from outside, and nothing waits for it -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/engineering.css">
   <link rel="stylesheet" href="css/anatomy.css">
   <link rel="icon" href="favicon.ico" sizes="32x32">
@@ -342,7 +346,7 @@
       <div class="anat__intro">
         <span class="section-num">Anatomy · FX350</span>
         <h2 class="h2"><span class="scramble">How it</span><br> <span class="scramble hl">flies.</span></h2>
-        <div class="anat__card" aria-live="polite"></div>
+        <div class="anat__card" aria-live="polite"><p>The FX350 is held up by the track: four coils in its belly push against magnets cast into every federal circuit, hard enough to keep 1,262 kg hovering at 1.2 metres.</p></div>
         <div class="anat__foot">
           <div class="anat__chapters" role="group" aria-label="Questions"></div>
           <ol class="anat__list" aria-label="The sixteen systems"></ol>
@@ -375,7 +379,7 @@
     <section class="scene network" id="network" data-title="Europe">
       <div class="wrap network__wrap">
         <div class="network__text">
-          <span class="section-num section-num--light">Twelve headquarters</span>
+          <span class="section-num">Twelve headquarters</span>
           <h2 class="h2"><span class="scramble">One star</span><br><span class="scramble hl">per city.</span></h2>
           <p class="reveal">FEISAR has no single home. By federal charter the team rotates between twelve headquarters, one for every star of the Federation. Operational HQ for 2207: <strong>Västerås</strong>.</p>
           <ul class="sites" id="sitesList"></ul>
@@ -392,8 +396,8 @@
     <!-- ============ STATEMENT (FX400) ============ -->
     <section class="scene statement" id="statement" data-title="Statement">
       <div class="statement__bg" data-depth="-1.4" aria-hidden="true">E-UNITY</div>
-      <div class="wrap statement__wrap">
-        <span class="section-num section-num--light">Statement · Västerås, Sweden · 2207</span>
+      <div class="wrap">
+        <span class="section-num">Statement · Västerås, Sweden · 2207</span>
         <blockquote class="statement__quote reveal">
           <span class="q">“</span>Italian design, Swedish engineering, Catalan composites, and a component from
           <em>every member state of the Federation.</em><span class="q">”</span>
@@ -473,7 +477,7 @@
       <div class="acquire__stripes" data-depth="-.8" aria-hidden="true"></div>
       <div class="wrap acquire__wrap">
         <div>
-          <span class="section-num section-num--light">Acquisition</span>
+          <span class="section-num">Acquisition</span>
           <h2 class="h2 h2--xl"><span class="scramble">Join</span><br><span class="scramble hl">us.</span></h2>
           <p class="reveal">Requests are reviewed by the Directorate of Racing Programmes. A pilot licence (Venom class or above) is required. Delivery from Västerås takes 18 weeks.</p>
         </div>
@@ -551,9 +555,9 @@
     </defs>
   </svg>
 
-  <script src="js/data.js?v=1792841806"></script>
-  <script src="js/main.js?v=1792841806"></script>
-  <script type="module" src="js/world.js?v=1792841806"></script>
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script type="module" src="js/world.js"></script>
   <script type="module" src="js/anatomy/boot.js"></script>
 </body>
 </html>

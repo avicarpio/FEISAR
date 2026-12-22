@@ -1,6 +1,7 @@
 /* FEISAR fan site — data
    Ship names, leagues, stats and technical data from the Wipeout games
-   (via Wipeout Central / Fandom). Prices are fictional. */
+   (via Wipeout Central / Fandom). Prices are fictional, and so are the FX350's engineering figures:
+   those come from js/anatomy/model.js. */
 window.FEISAR = (() => {
   const IMG = 'assets/ships/';
 
@@ -59,7 +60,7 @@ window.FEISAR = (() => {
       desc: 'The strongest thrust of all and shields equal to the toughest on the grid. Off the mark so quickly a wall barely slows it.',
       stats: [['Speed', 1, 5], ['Thrust', 5, 5], ['Handling', 4, 5], ['Shield', 4, 5]],
       tech: [['Thrust', 'Class leading'], ['Shield', 'Joint strongest, F7200'], ['Rating', 'Beginner']],
-      pilots: ['Carlos Beneto'], price: 268400000,
+      pilots: ['FEISAR F7200 squad'], price: 268400000,
     },
     {
       id: 'ls59', code: 'LS-59', name: 'LS-59', league: 'F9000', year: 2160, game: 'Wipeout Fusion', cls: 'F9000 League',
@@ -80,9 +81,9 @@ window.FEISAR = (() => {
     {
       id: 'fx350', code: 'FX350/400', name: 'FEISAR FX350', league: 'FX350 · FX400', year: 2207, game: 'Wipeout Pulse · Wipeout HD', cls: 'FX350 / FX400',
       img: IMG + 'fx350.webp', action: IMG + 'fx400.webp',
-      desc: 'Designed in Torino, engineered in Västerås, with composites from the Catalan Republic and parts from every member state. The best-handling race chassis of the FX350 and FX400 series.',
+      desc: 'The best-handling race chassis of the FX350 and FX400 series. Four field emitters hold its 1,262 kg at 1.2 metres above the track, and it turns in before you have finished asking.',
       stats: [['Speed', 7, 10], ['Thrust', 8, 10], ['Handling', 10, 10], ['Shield', 8, 10]],
-      tech: [['Design', 'Torino, Italy'], ['Engineering', 'Västerås, Sweden'], ['Composites', 'Barcelona, Catalan Republic'], ['Galactic engineer', 'Nyla Ostrander-Vey']],
+      tech: [['Design', 'Torino, Italy'], ['Engineering', 'Västerås, Sweden'], ['Composites', 'Barcelona, Catalan Republic'], ['Thrust', 'Syrus chambers · 78 kN'], ['Top speed', '1,632 km/h'], ['Mass', '1,262 kg'], ['Galactic engineer', 'Nyla Ostrander-Vey']],
       pilots: ['Riley Webb'], price: 524000000,
     },
     {
@@ -114,10 +115,25 @@ window.FEISAR = (() => {
     { name: 'Ami Nakajima', league: 'AGRC', years: '2048 — 2050', note: 'AGRC lead pilot' },
     { name: 'Sofia de la Rente', league: 'F3600', years: '2052', note: 'LS-5600 Mk.IV' },
     { name: 'Paul Jackson', league: 'F3600', years: '2052', note: 'LS-5600 Mk.IV' },
-    { name: 'Carlos Beneto', league: 'F7200 · F9000', years: '2116 — 2164', note: '"I am the real lead pilot"' },
+    { name: 'Carlos Beneto', league: 'F9000', years: '2160 — 2164', note: '"I am the real lead pilot"' },
     { name: 'Daniel Johnson', league: 'F9000', years: '2160 — 2164', note: '2164 Pilots\' Champion', gold: true },
-    { name: 'Riley Webb', league: 'FX400', years: '2207', note: 'FX400 campaign' },
+    { name: 'Riley Webb', league: 'FX400', years: '2207', note: 'Races the FX350 and the FX400' },
   ];
 
-  return { SHIPS, HQS, PILOTS };
+  // engineering scene: the nine body sections in reading order. side: column of the label; at: where on the part its
+  // line ends (from the centre of the part, in model units); rise: how far above that point the label hangs (px);
+  // near: the line bends at the part, not at the label
+  const BODY = [
+    { part: 'side_R', side: 'r', at: [0, .5, -1.7], rise: -110, near: true },
+    { part: 'canopy_glass', side: 'r', at: [0, .1, .3] },
+    { part: 'canopy_frame', side: 'r', at: [-.3, .1, .6] },
+    { part: 'cockpit', side: 'r', at: [-.3, 0, .3] },
+    { part: 'nose', side: 'r', at: [-.3, .1, .2] },
+    { part: 'rear', side: 'l' },
+    { part: 'hull', side: 'l', at: [-.7, -.2, -2.7] },
+    { part: 'side_L', side: 'l', at: [-.4, .1, -1.2] },
+    { part: 'glow', side: 'l', at: [0, -.6, -.1] },
+  ];
+
+  return { SHIPS, HQS, PILOTS, BODY };
 })();

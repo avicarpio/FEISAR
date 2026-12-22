@@ -22,7 +22,7 @@
 .anat__intro { position: absolute; z-index: 3; left: max(var(--gutter), 76px); top: 112px; bottom: 96px; width: var(--col); display: flex; flex-direction: column; pointer-events: none; }
 .anat__intro > * { pointer-events: auto; }
 /* a veil of paper under the words, so the drawing can pass behind them */
-.anat__intro::before { content: ""; position: absolute; z-index: -1; top: -120px; bottom: -100px; left: calc(max(var(--gutter), 76px) * -1); right: -90px; background: linear-gradient(90deg, rgba(249,251,254,.97) 66%, rgba(249,251,254,0)); opacity: 0; transition: opacity .5s; pointer-events: none; }
+.anat__intro::before { content: ""; position: absolute; z-index: -1; top: -120px; bottom: -100px; left: calc(max(var(--gutter), 76px) * -1); right: -110px; background: linear-gradient(90deg, rgba(249,251,254,.97) 80%, rgba(249,251,254,0)); opacity: 0; transition: opacity .5s; pointer-events: none; }
 .anatomy.is-close .anat__intro::before { opacity: 1; }
 .scene.anatomy::before { content: ""; position: absolute; z-index: 2; inset: 0 0 auto; height: 118px; background: linear-gradient(rgba(249,251,254,.96) 55%, rgba(249,251,254,0)); opacity: 0; transition: opacity .5s; pointer-events: none; }
 .scene.anatomy.is-close::before { opacity: 1; }
@@ -79,15 +79,22 @@
 .anat__load::before { content: ""; position: absolute; inset: 0; background: var(--blue); transform: scaleX(var(--built, 0)); transform-origin: left; transition: transform .2s; }
 .is-built .anat__load, .no-3d .anat__load { opacity: 0; }
 .anat__still { display: none; height: auto; -webkit-mask: radial-gradient(closest-side, #000 72%, transparent); mask: radial-gradient(closest-side, #000 72%, transparent); }
+.anatomy.no-3d { background: #fdfdff; }
 .no-3d .anat__still { display: block; position: absolute; right: 0; top: 50%; width: 68%; transform: translateY(-50%); }
 .no-3d .anat__bar, .no-3d .anat__tags, .no-3d .anat__lines { display: none; }
 
+/* the craft can pass behind the site's hint: give it paper to stand on */
+@media (min-width: 901px) {
+  body[data-scene="anatomy"]:has(.anatomy.is-close) .hint { position: relative; }
+  body[data-scene="anatomy"]:has(.anatomy.is-close) .hint::before { content: ""; position: absolute; z-index: -1; inset: -12px -78px -13px -14px; background: rgba(250,251,254,.93); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); } }
 @media (max-width: 1760px) and (min-width: 901px) { .anat__bar { bottom: 74px; } }
 @media (max-width: 1420px) and (min-width: 901px) { .anat__tag { padding: 0 11px 0 8px; gap: 7px; height: 30px; } .anat__tag b { font-size: 10px; } }
 @media (min-width: 901px) and (max-height: 800px) { .anat__intro { top: 92px; bottom: 82px; } .anat__card p { font-size: 14.5px; margin-bottom: 10px; } .anat__chapters button { padding: 6px 0; } .anat__chapters span { font-size: 13.5px; } .anat__card dl div { padding: 6px 0; } }
 
 /* phones and small tablets: the picture first, the words in a sheet under it */
 @media (max-width: 900px) {
+  /* the title below is fixed: an entrance that moves this block would carry it along */
+  .anatomy .anat__intro { transform: none !important; }
   .scene.anatomy { --col: auto; } .anat__intro::before { display: none; }
   .anat__intro { left: 0; right: 0; top: calc(112px + 40dvh); bottom: 76px; width: auto; padding: 12px var(--gutter) 18px; overflow-y: auto; background: linear-gradient(rgba(255,255,255,.0), rgba(255,255,255,.94) 26px); }
   .anat__intro .section-num { display: none; }
@@ -108,6 +115,7 @@
   .anat__load { left: 50%; top: 40%; }
   .no-3d .anat__still { right: auto; left: 0; top: 118px; width: 100%; transform: none; }
 }
+@media (min-width: 600px) and (max-width: 900px) and (orientation: portrait) { .anat__intro { top: calc(112px + 50dvh); } }
 @media (max-width: 900px) and (orientation: landscape) {
   .anat__intro { right: auto; top: 0; bottom: 0; width: 44%; padding: 74px 20px 16px var(--gutter); background: linear-gradient(90deg, rgba(249,251,254,.97) 82%, rgba(249,251,254,0)); } .scene.anatomy .h2 { position: static; margin-bottom: 8px; font-size: 20px; } .anatomy[data-mode="part"] .h2 { display: none; }
   .anat__card p { font-size: 14.5px; line-height: 1.5; } .anat__bar { left: 46%; } .scene.anatomy::after { display: none; }

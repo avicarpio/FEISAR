@@ -40,7 +40,7 @@ Then open http://localhost:8097. There is no build step; `npm run build` only co
 
 ## Type
 
-Michroma, Saira and JetBrains Mono. Michroma's euro sign reads as a zero, so `assets/brand/euro.woff2` holds that one
+Michroma and Saira are served from `assets/fonts` (`css/fonts.css`), JetBrains Mono from Google Fonts. Michroma's euro sign reads as a zero, so `assets/brand/euro.woff2` holds that one
 glyph from Saira (SIL OFL, licence in `tools/fonts/OFL-Saira.txt`) and stands first in the display font stack.
 
 ## 3D model

@@ -13,17 +13,17 @@ const T = .02;                                             // panel thickness, u
  *  `phantom` panels are not carried away: they dissolve and stay as a phantom outline, the draughtsman's
  *  way of showing something that has been taken off. The far side, the tail and the keel pan never move. */
 export const PANELS = {
-  canopy: { name: 'Canopy', off: [0, .62, -.1], rot: [[1, 0, 0], -.42, [0, 1.15, -.2]] },
-  sideR: { name: 'Port flank', off: [1.75, -.46, .35], rot: [[0, 0, 1], -.22, [.6, 0, 0]] },
-  nose: { name: 'Nose cone', off: [0, 0, 2.05] },
+  canopy: { name: 'Canopy', off: [0, 0, 0], rot: [[1, 0, 0], -1.082, [0, 1.146, -.157]] },
+  sideR: { name: 'Port flank', off: [1.75, -.46, .35], rot: [[0, 0, 1], -.22, [.6, 0, 0]], with: 'keel' },
+  nose: { name: 'Nose cone', off: [0, 0, 2.05], with: 'keel' },
   deck: { name: 'Forward deck', off: [0, 0, 0], phantom: true },
   spine: { name: 'Dorsal spine', off: [0, 0, 0], phantom: true },
-  sideL: { name: 'Starboard flank', off: [0, 0, 0] },
-  tail: { name: 'Tail cowl', off: [0, 0, 0] },
-  belly: { name: 'Keel pan', off: [0, 0, 0] },
-  arms: { name: 'Armacall outriggers', off: [0, 0, 0] },
-  brakeR: { name: 'Port airbrake', on: 'sideR', hinge: [[.63, -.77, 0], [.665, .645, -.71]] },
-  brakeL: { name: 'Starboard airbrake', on: 'sideL', hinge: [[-.63, -.77, 0], [-.665, .645, -.71]] },
+  sideL: { name: 'Starboard flank', off: [0, 0, 0], with: 'keel' },
+  tail: { name: 'Tail cowl', off: [0, 0, 0], with: 'keel' },
+  belly: { name: 'Keel pan', off: [0, 0, 0], with: 'keel' },
+  arms: { name: 'Armacall outriggers', off: [0, 0, 0], with: 'outriggers' },
+  brakeR: { name: 'Port airbrake', on: 'sideR', hinge: [[.63, -.77, 0], [.665, .645, -.71]], with: 'pods' },
+  brakeL: { name: 'Starboard airbrake', on: 'sideL', hinge: [[-.63, -.77, 0], [-.665, .645, -.71]], with: 'pods' },
 };
 
 /* ---------------- geometry helpers ---------------- */
@@ -133,7 +133,7 @@ export function buildShell(model, stage) {
   // canopy glass
   const glassPid = PARTS.length; PARTS.push({ asm: 'canopy', name: 'Canopy glass', note: 'Laminated Torino glass, 9 mm' });
   const glass = new THREE.Mesh(src.canopy_glass.g, texturedMaterial(new THREE.MeshStandardMaterial({ color: 0x18344f, transparent: true, opacity: .42, roughness: .06, metalness: .1, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.6 }), glassPid));
-  glass.userData.pick = stage.pickMaterial(glassPid); glass.renderOrder = 5; panels.canopy.add(glass);
+  glass.userData.pick = stage.pickMaterial(glassPid); glass.renderOrder = 5; panels.canopy.add(glass); panels.canopy.userData.glass = glass.material;
   for (const id of Object.keys(parts)) {
     const g = pickTris(src.glow.g, (c, v, t) => home[glow.of[t]] === id); if (!g.attributes.position.count) continue;
     const m = src.glow.m.clone(); m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.emissiveIntensity = .9;

@@ -34,7 +34,7 @@ export class Anatomy {
       const phone = innerWidth < 760 || this.pointer.kind === 'touch' && Math.min(screen.width, screen.height) < 800, tier = phone ? 'low' : 'high'; this.tier = tier;
       this.stage = new Stage({ renderer: this.world.renderer, tier }); this.stage.onrestore = () => { this.dirty = 9; }; this.craft = new Craft(this.stage);
       this.scale = phone ? Math.min(devicePixelRatio || 1, 2) : clamp((devicePixelRatio || 1) * 1.5, 1, 2);
-      try { await document.fonts.ready; } catch { /* labels fall back */ }
+      try { await Promise.race([document.fonts.ready, new Promise(ok => setTimeout(ok, 3000))]); } catch { /* labels fall back */ }
       await this.craft.build(this.world.model, SYSTEMS, { quality: phone ? .4 : 1, progress: p => this.section.style.setProperty('--built', p) });
       const spots = [2.11, .55, -1.64, -1.64], xs = [0, 0, 1.12, -1.12]; this.stage.floor.material.userData.spots.value.forEach((v, i) => v.set(xs[i], spots[i], i < 2 ? .75 : .5, 0));
       this.home(); this.built = true; this.section.classList.add('is-built'); this.layout(); Object.assign(this.cam, this.goal); this.dirty = 9;
@@ -74,13 +74,13 @@ export class Anatomy {
   /** the part of the screen the drawing may use, in CSS pixels */
   region() {
     const w = innerWidth, h = innerHeight;
-    if (w <= 900) return w > h ? { x: w * .44, y: 54, w: w * .56, h: h - 118 } : { x: 0, y: 112, w, h: h * .4 };
+    if (w <= 900) return w > h ? { x: w * .44, y: 54, w: w * .56, h: h - 118 } : { x: 0, y: 112, w, h: h * (w >= 600 ? .5 : .4) };
     const left = Math.min(Math.max(w * .3, 392), 500); return { x: left, y: 96, w: w - left - 24, h: h - 96 - 118 };
   }
   layout() {
     if (!this.built || this.flat) return; const w = innerWidth, h = innerHeight; this.w = w; this.h = h;
     this.stage.setSize(w, h, this.scale); const r = this.R = this.region(), c = this.stage.camera; c.aspect = w / h;
-    c.setViewOffset(w, h, w / 2 - (r.x + r.w / 2), h / 2 - (r.y + r.h / 2), w, h); this.fit = this.measure(this.craft.isOpen); this.dirty = Math.max(this.dirty, 3);
+    c.setViewOffset(w, h, w / 2 - (r.x + r.w / 2), h / 2 - (r.y + r.h / 2), w, h); this.fit = this.measure(this.craft.isOpen); this.dirty = Math.max(this.dirty, 3); this.crisp = false;
   }
   /** units per pixel and centre that show the whole craft in the region */
   measure(open) {
@@ -107,29 +107,39 @@ export class Anatomy {
   /* ---------------- frame (called by world.js) ---------------- */
   frame(now) {
     if (!this.active || !this.built || this.flat) return;
-    const dt = Math.min((now - (this.last || now)) / 1000, .1); this.last = now; this.t += dt;
+    const ms = now - (this.last || now), dt = Math.min(ms / 1000, .1); this.last = now; this.t += dt;
     if (innerWidth !== this.w || innerHeight !== this.h) { this.layout(); if (!this.sel && this.goal.zoom <= 1.001) this.home(); }
-    if (this.phase === 'hold' && (this.phaseT += dt) > HOLD) { this.phase = null; this.craft.setOpen(true); this.home(); this.ui(); }
+    if (this.phase === 'hold' && (this.phaseT += Math.min(ms / 1000, 1)) > HOLD) { this.phase = null; this.craft.setOpen(true); this.home(); this.ui(); }
     if (this.touring && (this.tourT += dt) > 6) { this.tourT = 0; this.step(1, { keepTour: true }); }
     // camera: critically damped towards its goal
     let cam = false; const w = this.dragging ? 16 : 5.2; let daz = this.goal.az - this.cam.az; if (Math.abs(daz) > 180) this.cam.az += Math.sign(daz) * 360;
     for (const k of ['az', 'el', 'zoom', 'x', 'y', 'z']) { const log = k === 'zoom', s = log ? Math.log(this.cam[k]) : this.cam[k], g = log ? Math.log(this.goal[k]) : this.goal[k]; let v = this.vel[k] || 0, x = s; const n = 3, h = dt / n; for (let i = 0; i < n; i++) { v += (w * w * (g - x) - 2 * w * v) * h; x += v * h; } const eps = k === 'az' || k === 'el' ? .01 : 2e-4; if (REDUCED || Math.abs(g - x) < eps && Math.abs(v) < eps * 4) { if (x !== g || s !== g) cam = cam || Math.abs(s - g) > eps * .1; x = g; v = 0; } else cam = true; this.vel[k] = v; this.cam[k] = log ? Math.exp(x) : x; }
     const { moving, geo } = this.craft.update(dt, { calm: REDUCED });
-    if (cam || moving) this.dirty = Math.max(this.dirty, 2);
-    if (this.dirty > 0) { this.dirty--; this.place(); const t0 = performance.now(); const slow = this.tier === 'low' && !moving; this.stage.render({ shadows: geo && (!slow || !(this.beat = ((this.beat || 0) + 1) % 5)) || this.dirty > 6, front: this.craft.front() }); this.tune(dt, performance.now() - t0); this.tags(); }
-    this.probe(now);
+    if (cam || moving) { this.dirty = Math.max(this.dirty, 2); this.stillT = 0; } else this.stillT = (this.stillT || 0) + dt;
+    // a slower machine moves the craft with fewer pixels; as soon as it stands still it gets one picture with all of them
+    const full = this.top0 && this.scale < this.top0 && this.stillT > .12;
+    if (this.crisp && (cam || moving)) { this.crisp = false; this.stage.setSize(this.w, this.h, this.scale); }
+    else if (full && !this.crisp) { this.crisp = true; this.stage.setSize(this.w, this.h, this.top0); this.dirty = Math.max(this.dirty, 1); }
+    const draws = this.dirty > 0; if (draws) { this.dirty--; this.place(); const slow = this.tier === 'low' && !moving; this.stage.render({ shadows: geo && (!slow || !(this.beat = ((this.beat || 0) + 1) % 5)) || this.dirty > 6, front: this.craft.front() }); this.tune(this.drawn ? ms : 0); if (this.flat) return; this.tags(); }
+    this.drawn = draws && !this.crisp; if (this.flat) return; this.probe(now);
   }
   place() {
     const c = this.stage.camera, { az, el, zoom, x, y, z } = this.cam, d = this.fit.s * this.h / (2 * Math.tan(c.fov * RAD / 2)), a = az * RAD, e = el * RAD, rise = this.craft.rise || 0;
     const T = this.eye ??= new THREE.Vector3(); T.set(x, y + rise * (zoom > 1.2 ? 1 : .35), z); c.zoom = zoom; c.position.set(T.x + Math.sin(a) * Math.cos(e) * d, T.y + Math.sin(e) * d, T.z + Math.cos(a) * Math.cos(e) * d); c.lookAt(T); c.near = Math.max(1, d - 12); c.far = d + 24; c.updateProjectionMatrix(); c.updateMatrixWorld(); this.stage.focus = d / zoom;
     this.stage.floor.visible = el > 1.5;
   }
-  /** slower machines get fewer pixels, not fewer frames; after ten quiet seconds the sharper picture gets one more chance */
-  tune(dt) {
-    if (dt <= 0 || document.hidden || this.fixed) return; this.times.push(dt); if (this.times.length < 36) return;
-    const m = this.times.sort((a, b) => a - b)[18]; this.times = []; this.top ??= this.scale;
-    if (m > .026) { this.quiet = 0; if (this.tried) this.top = this.scale * .78; if (this.scale > .8) { this.scale = Math.max(.75, this.scale * .78); this.layout(); } }
-    else if (this.scale < this.top && m < .0178 && (this.quiet = (this.quiet || 0) + 1) > 16) { this.quiet = 0; this.tried = true; this.scale = Math.min(this.top, this.scale / .78); this.layout(); }
+  /** slower machines get fewer pixels, not fewer frames; after ten quiet seconds the sharper picture gets one more chance.
+   *  a machine that cannot draw it at all (no graphics card) gets the still picture, with every text still there */
+  tune(ms) {
+    if (ms <= 0 || document.hidden || this.fixed || (this.warm = (this.warm || 0) + 1) < 3) return;      // the first pictures also compile the shaders
+    if (ms > 700) { if ((this.stuck = (this.stuck || 0) + 1) > 1) { this.stage.rest(); this.flatten(); } return; }
+    this.times.push(ms); const n = this.times.length, sum = this.times.reduce((a, b) => a + b, 0); if (n < 36 && (n < 5 || sum < 1500)) return;
+    const m = this.times.sort((a, b) => a - b)[n >> 1]; this.times = []; this.top ??= this.top0 = this.scale;
+    if (m > 26) {
+      this.quiet = 0; if (this.tried) this.top = this.scale * .78;
+      if (this.scale > .8) { this.scale = m > 90 ? .75 : Math.max(.75, this.scale * .78); this.layout(); this.warm = 0; }
+      else if (m > 250) { this.stage.rest(); this.flatten(); }
+    } else if (this.scale < this.top && m < 17.8 && (this.quiet = (this.quiet || 0) + 1) > 16) { this.quiet = 0; this.tried = true; this.scale = Math.min(this.top, this.scale / .78); this.layout(); }
   }
 
   /* ---------------- pointing ---------------- */
@@ -225,7 +235,7 @@ export class Anatomy {
     st.addEventListener('dblclick', e => { e.preventDefault(); if (!this.built || this.flat) return; this.goal.zoom > 6 ? (this.home(), this.ui()) : this.zoomBy(2, { x: e.clientX, y: e.clientY }); });
     // the wheel zooms at the pointer; a gesture that has zoomed stays a zoom, and only a new downward one at full size goes on to the next scene
     // the tail of the flick that brought the visitor here is not a zoom: wait for a pause in the wheel first
-    let wheelAt = 0; addEventListener('wheel', () => { const t = performance.now(); if (t - wheelAt > 200) this.coast = false; wheelAt = t; }, { capture: true, passive: true });
+    let wheelAt = 0, wheelMag = 0; addEventListener('wheel', e => { const m = Math.abs(e.deltaY) * (e.deltaMode === 1 ? 18 : 1), gap = e.timeStamp - wheelAt; if (gap > (m < wheelMag ? 450 : 300) || m > wheelMag * 1.8 + 12) this.coast = false; wheelAt = e.timeStamp; wheelMag = m; }, { capture: true, passive: true });
     let zoomT = 0; st.addEventListener('wheel', e => {
       if (!this.built || this.flat || this.coast) return; const dy = e.deltaY * (e.deltaMode === 1 ? 18 : 1), t = performance.now(), going = t - zoomT < 320;
       if (!(e.ctrlKey || e.metaKey) && dy > 0 && this.goal.zoom <= 1.001 && !going) return;

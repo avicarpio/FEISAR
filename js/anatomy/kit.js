@@ -91,6 +91,14 @@ export class Asm {
     const prev = this.cur; this.nodes.push(node); this.cur = node; fn(this); this.cur = prev;
     return this;
   }
+  /** Something that follows a panel (`on`, see PANELS in shell.js). Everything is modelled with the panel shut.
+   *  side 'foot': turns about `foot`, always aimed at the point `head` of the panel (the body of a ram or a gas spring)
+   *  side 'head': hangs on that point and is aimed back at the foot (its rod) · side 'ride': moves as if screwed to the panel */
+  follow(on, foot, head, side, fn) {
+    const node = { name: 'follow', buf: new Buf(), pivot: vec(side === 'foot' ? foot : head), spin: null, follow: { on, foot: vec(foot), head: vec(head), side } };
+    const prev = this.cur; this.nodes.push(node); this.cur = node; fn(this); this.cur = prev;
+    return this;
+  }
 
   /* -------- raw geometry -------- */
   /** positions/normals (flat arrays) + index, already in craft space */

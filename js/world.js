@@ -4,6 +4,7 @@
    window.FEISAR_STAGE = { zone, p, boost, drag, kick }; scenes marked [data-zone]
    drive it: "hero" (studio + scroll story), "track" (an AG circuit)
    and "eng" (exploded engineering view).
+   Everything here runs on real elapsed time, so a slow machine shows fewer frames, never a slower or paler scene.
    ========================================================== */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -13,24 +14,27 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { applyLivery } from './livery.js';
 
 const canvas = document.getElementById('gl');
-const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
+let REDUCED = calmQuery.matches;
+calmQuery.addEventListener('change', e => { REDUCED = e.matches; });
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const win = (v, a, b, f = .05) => smooth(a - f, a + f, v) * (1 - smooth(b - f, b + f, v));
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);          // share of the way covered in dt seconds
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const put = (el, v) => { if (el && el._v !== v) el.textContent = el._v = v; };
 
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-} catch (e) {
+let renderer = null;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch { /* no WebGL */ }
+if (!renderer) {
+  // the site goes on with still pictures (main.js); this module stops here
   document.body.classList.add('no-webgl');
-  throw e;
+  dispatchEvent(new Event('feisar:model-ready'));
+  await new Promise(() => {});
 }
-const DPR = Math.min(devicePixelRatio || 1, 1.5);
-renderer.setPixelRatio(DPR);
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1;
 renderer.shadowMap.enabled = true;
@@ -54,8 +58,9 @@ function studioEnv() {
   former(16, 1, 5, [0, 3, 10], [0, 0, 0]);
   former(16, 1.6, 3, [0, 2, -10], [0, 0, 0], [.6, .8, 1.3]);
   former(6, 2, 1.6, [6, -2, -6], [0, 0, 0], [1.2, 1, .4]);
-  const pm = new THREE.PMREMGenerator(renderer);
-  return pm.fromScene(env, .02).texture;
+  const pm = new THREE.PMREMGenerator(renderer), t = pm.fromScene(env, .02).texture;
+  pm.dispose();
+  return t;
 }
 scene.environment = studioEnv();
 scene.environmentIntensity = .8;
@@ -83,8 +88,8 @@ key.shadow.bias = -.0004; key.shadow.radius = 6;
 scene.add(key, key.target);
 
 /* ---------------- post-processing ---------------- */
-const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-const composer = new EffectComposer(renderer, rt);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
+composer.renderTarget2.samples = 4;                          // the scene is always drawn into this one (see draw()); the passes need no antialiasing
 composer.addPass(new RenderPass(scene, camera));
 const gtao = new GTAOPass(scene, camera, 1, 1);
 gtao.output = GTAOPass.OUTPUT.Default;
@@ -177,9 +182,10 @@ shipRoot.add(ship);
 scene.add(shipRoot);
 const REVEAL = { value: 6 }, WIRE_ALL = { value: 0 }, TIME = { value: 0 };
 const parts = [];          // { node, base, off }
-const airbrakes = {};
 const plumes = [];
 const anchors = {};        // ship-local label anchors
+const emitters = new THREE.Group(), emitterOff = new THREE.Vector3(0, -.85, .8);
+ship.add(emitters);
 let shipReady = false;
 
 const wireMat = new THREE.ShaderMaterial({
@@ -206,42 +212,58 @@ function patchReveal(m) {
   m.needsUpdate = true;
 }
 
-// exploded-view offsets by part name
+// exploded-view offsets by part name, and how far apart the parts go
+const SPREAD = 1.35;
 const EXPLODE = [
   [/^canopy_glass/, [0, 1.7, .3]], [/^canopy_frame/, [0, 1.25, .3]], [/^cockpit/, [0, .75, .6]],
   [/^nose/, [0, .1, 1.5]], [/^side_R/, [1.9, .1, -.4]], [/^side_L/, [-1.9, .1, -.4]],
-  [/^rear/, [0, .3, -2.4]], [/^glow/, [0, -1.4, 0]],
+  [/^rear/, [0, .3, -2.4]], [/^glow/, [0, -.85, .8]],
 ];
 
-new GLTFLoader().load('assets/models/feisar_fx350.glb', async gltf => {
+const onCraft = async gltf => {
   const root = gltf.scene;
   // the anatomy scene opens the same craft: keep a copy at rest, with its own materials and the same textures
   const atRest = root.clone(true); atRest.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
   window.FEISAR_WORLD = { renderer, model: atRest };
-  await applyLivery(root, renderer);
   ship.add(root);
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   [...root.children].forEach(node => {
     const rule = EXPLODE.find(([re]) => re.test(node.name));
     parts.push({ node, base: node.position.clone(), off: new THREE.Vector3(...(rule ? rule[1] : [0, 0, 0])) });
-    if (/^airbrake_/.test(node.name)) { airbrakes[node.name.slice(-1)] = node; node.userData.q0 = node.quaternion.clone(); }
     box.setFromObject(node);
+    parts[parts.length - 1].box = box.clone();
     anchors[node.name] = box.getCenter(new THREE.Vector3());
   });
   root.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = true;
     const m = o.material;
-    if (/engine|field/.test(m.name)) { m.toneMapped = false; m.emissiveIntensity = 2.2; o.castShadow = false; }
-    if (m.name === 'fsr_glass') { m.envMapIntensity = 2; }
     if (m.name === 'Body') { m.envMapIntensity = .55; }          // satin livery: keep the colours saturated
     if (m.name === 'Glass') { m.envMapIntensity = 1.6; }
     patchReveal(m);
     const w = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 32), wireMat);
     w.renderOrder = 2; o.add(w);
   });
-  // engine plumes
+  // the four field emitters, seen only when the craft is open: two long coils of the keel, one under each roundel
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2b313a, roughness: .45, metalness: .5 }), lit = new THREE.MeshBasicMaterial({ color: glowColor(.25, 1.1, 2.2), toneMapped: false });
+  const bed = new THREE.CylinderGeometry(.44, .5, .16, 40), coil = new THREE.TorusGeometry(.33, .045, 10, 48); coil.rotateX(Math.PI / 2);
+  for (const [x, z, long] of [[0, 2.11, 1.5], [0, .55, 1.5], [1.12, -1.64, 1], [-1.12, -1.64, 1]]) {
+    const em = new THREE.Group(), base = new THREE.Mesh(bed, dark), ring = new THREE.Mesh(coil, lit);
+    base.castShadow = true; ring.position.y = .09; em.add(base, ring);
+    em.position.set(x, -.2, z); em.scale.set(.8, 1, .8 * long); emitters.add(em);
+  }
+  emitters.visible = false;
+  // labels of the engineering scene: a leader line, a halo and a dot each
+  const NS = 'http://www.w3.org/2000/svg', svg = (tag, cls) => { const el = document.createElementNS(NS, tag); if (cls) el.setAttribute('class', cls); return el; };
+  window.FEISAR.BODY.forEach((b, n) => {
+    const lab = engScene.querySelector(`.eng-label[data-part="${b.part}"]`), part = parts.find(pt => pt.node.name === b.part);
+    if (!lab || !part) return;
+    const g = svg('g'), path = svg('path'), halo = svg('circle', 'halo'), dot = svg('circle');
+    g.append(path, halo, dot); engLines.append(g);
+    lab.classList.toggle('flip', b.side === 'l');
+    engItems.push({ n, lab, part, side: b.side, rise: b.rise || 0, near: !!b.near, at: anchors[b.part].clone().add(new THREE.Vector3(...(b.at || [0, 0, 0]))), g, path, halo, dot });
+  });
   // engine exhaust: two nested additive cones per nozzle (soft sheath + white-hot core) with a shader that fades
   // along the length and towards the silhouette, plus travelling shock bands and flicker
   const plume = (x, y, r, len) => {
@@ -282,25 +304,36 @@ new GLTFLoader().load('assets/models/feisar_fx350.glb', async gltf => {
     ship.add(group); plumes.push(group);
   };
   plume(0, .43, .22, 2.6); plume(.92, .15, .2, 2.2); plume(-.92, .15, .2, 2.2);
+  // compile, upload and measure while the boot screen is still up: the first frame the visitor sees is already smooth
+  await warmUp();
   shipReady = true;
-  if (window.FEISAR_IGNITED) ignite();
+  document.body.classList.remove('still');
   window.dispatchEvent(new Event('feisar:model-ready'));
-  // build and precompile the test circuit in idle time: doing it on the first jump to the track
+  // the test circuit is built and compiled in idle time: doing it on the first jump to the track
   // froze the main thread for ~200 ms mid-warp, so the transition bars vanished in one hard cut
   (window.requestIdleCallback || (f => setTimeout(f, 400)))(async () => {
+    try { await Promise.race([document.fonts.ready, wait(3000)]); } catch { /* the banners fall back to a system font */ }
     if (track) return;
     track = buildTrack();
     track.g.visible = true;
-    let compiled = null;
-    try { compiled = renderer.compileAsync(scene, camera); } catch { /* compile lazily instead */ }   // collects programs synchronously
-    track.g.visible = prevZone === 'track';                                                          // so it never shows on the hero
-    try { await compiled; } catch { /* ignore */ }
+    const done = compile();                                    // collects the programs synchronously,
+    track.g.visible = prevZone === 'track';                    // so the circuit never shows on the hero
+    await done;
   }, { timeout: 3000 });
-}, xhr => {
+};
+const onBytes = xhr => {
   // hosts that compress the GLB send no length: fall back to its known size (~1.9 MB)
   const total = xhr.total || 1.9e6;
   window.dispatchEvent(new CustomEvent('feisar:model-progress', { detail: Math.min(.97, xhr.loaded / total) }));
-}, err => { console.error('FEISAR model failed to load', err); window.dispatchEvent(new Event('feisar:model-ready')); });
+};
+// one more try after two seconds; without the craft the scenes show still pictures of it
+(function loadCraft(tries) {
+  new GLTFLoader().load('assets/models/feisar_fx350.glb', onCraft, onBytes, err => {
+    if (tries) return setTimeout(loadCraft, 2000, tries - 1);
+    console.error('FEISAR model failed to load', err);
+    document.body.classList.add('still'); window.dispatchEvent(new Event('feisar:model-ready'));
+  });
+})(1);
 
 // reveal scan frame
 const scanGroup = new THREE.Group();
@@ -350,14 +383,14 @@ function buildTrack() {
   // road texture
   const tc = document.createElement('canvas'); tc.width = 512; tc.height = 1024;
   const x = tc.getContext('2d');
-  x.fillStyle = '#f2f5fa'; x.fillRect(0, 0, 512, 1024);
-  x.fillStyle = '#e3e9f2'; for (let k = 0; k < 8; k++) x.fillRect(0, k * 128, 512, 2);
+  x.fillStyle = '#b9c5d6'; x.fillRect(0, 0, 512, 1024);
+  x.fillStyle = '#a5b3c8'; for (let k = 0; k < 8; k++) x.fillRect(0, k * 128, 512, 2);
   x.fillStyle = '#0047bb'; x.fillRect(14, 0, 10, 1024); x.fillRect(488, 0, 10, 1024);
   for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#ffcc00' : '#0a1530'; x.fillRect(0, k * 128, 12, 128); x.fillRect(500, k * 128, 12, 128); }
   x.fillStyle = 'rgba(0,71,187,.35)'; for (let k = 0; k < 4; k++) { x.fillRect(170, k * 256, 4, 140); x.fillRect(338, k * 256, 4, 140); }
   x.fillStyle = 'rgba(10,21,48,.5)'; x.font = '500 34px "JetBrains Mono", monospace'; x.save(); x.translate(256, 900); x.rotate(-Math.PI / 2); x.textAlign = 'center'; x.fillText('FEISAR · E-UNITY', 0, 12); x.restore();
   const roadTex = new THREE.CanvasTexture(tc); roadTex.colorSpace = THREE.SRGBColorSpace; roadTex.wrapT = THREE.RepeatWrapping; roadTex.anisotropy = 8;
-  const road = new THREE.Mesh(ribbon(i => [P[i].clone().addScaledVector(R[i], -W), P[i].clone().addScaledVector(R[i], W)], [0, 1]),
+  const road = new THREE.Mesh(ribbon(i => [P[i].clone().addScaledVector(R[i], -W), P[i].clone().addScaledVector(R[i], W)], [1, 0]),       // R points to the left of the flight: u runs the other way, so the lettering is not mirrored
     new THREE.MeshPhysicalMaterial({ map: roadTex, roughness: .35, clearcoat: .6, side: THREE.DoubleSide }));
   road.receiveShadow = true;
   const under = new THREE.Mesh(ribbon(i => [P[i].clone().addScaledVector(R[i], -W * .8).addScaledVector(U[i], -.6), P[i].clone().addScaledVector(R[i], W * .8).addScaledVector(U[i], -.6)], [0, 1]),
@@ -390,7 +423,7 @@ function buildTrack() {
   const bc = document.createElement('canvas'); bc.width = 1024; bc.height = 128;
   const bx = bc.getContext('2d'); bx.fillStyle = '#0047bb'; bx.fillRect(0, 0, 1024, 128);
   bx.fillStyle = '#ffcc00'; bx.fillRect(0, 0, 1024, 8); bx.fillRect(0, 120, 1024, 8);
-  bx.fillStyle = '#ffffff'; bx.font = '64px Michroma, sans-serif'; bx.textAlign = 'center'; bx.textBaseline = 'middle'; bx.fillText('FEISAR · STRENGTH IN UNITY', 512, 68);
+  bx.fillStyle = '#ffffff'; bx.font = '64px Michroma, sans-serif'; bx.textAlign = 'center'; bx.textBaseline = 'middle'; bx.fillText('FEISAR · STRENGTH IN UNITY', 512, 68, 860);
   const bannerTex = new THREE.CanvasTexture(bc); bannerTex.colorSpace = THREE.SRGBColorSpace;
   const archMat = new THREE.MeshPhysicalMaterial({ color: 0xf2f5fa, roughness: .25, clearcoat: 1 });
   for (let i = 150; i < N; i += 260) {
@@ -430,7 +463,6 @@ function buildTrack() {
 }
 
 /* ---------------- DOM hooks ---------------- */
-const zones = [...document.querySelectorAll('[data-zone]')];
 const callouts = [...document.querySelectorAll('.callout')];
 const calloutAnch = [new THREE.Vector3(0, 1.15, .6), new THREE.Vector3(0, .43, -2.8), new THREE.Vector3(1.6, -.1, -2.4), new THREE.Vector3(0, -.42, 1.8)];
 const calloutWin = [[.2, .4], [.25, .42], [.46, .56], [.56, .66]];
@@ -442,30 +474,101 @@ const scrollHint = document.querySelector('.hero__scroll');
 const roVel = document.getElementById('roVel'), roFld = document.getElementById('roFld'), roCam = document.getElementById('roCam');
 const tWords = [...document.querySelectorAll('.tword')];
 const tkTime = document.getElementById('tkTime'), tkSpeed = document.getElementById('tkSpeed'), tkBar = document.getElementById('tkBar');
-const engLabels = [...document.querySelectorAll('.eng-label')];
-const engLines = document.querySelector('.eng-lines');
-const engIntro = document.querySelector('.eng__intro');
+const tkLap = document.getElementById('tkLap');
+const engScene = document.getElementById('engineering'), engLines = document.querySelector('.eng-lines'), engIntro = document.querySelector('.eng__intro');
+const engItems = [];                                          // one per label, in the order of FEISAR.BODY; filled once the craft is loaded
+const thousands = n => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 
-/* ---------------- sizing / input ---------------- */
-let W = 0, H = 0;
+/* ---------------- sizing ---------------- */
+let W = 0, H = 0, sized = false;
 const resize = () => {
-  W = innerWidth; H = innerHeight;
-  renderer.setPixelRatio(DPR); renderer.setSize(W, H, false);
-  composer.setSize(W, H);
-  gtao.setSize(W * DPR, H * DPR);
-  bloom.resolution.set(W, H);
+  const q = STEPS[level], px = Math.min(devicePixelRatio || 1, q.px);
+  W = innerWidth; H = innerHeight; sized = true;
+  renderer.setPixelRatio(px); renderer.setSize(W, H, false);
+  composer.setSize(W * px, H * px);
+  if (q.bloom < 1) bloom.setSize(W * px * q.bloom, H * px * q.bloom);
   camera.aspect = W / H; camera.updateProjectionMatrix();
+  engFit = null;
 };
-addEventListener('resize', () => { if (ST.zone !== 'anatomy') resize(); }); resize();
+addEventListener('resize', () => { sized = false; });          // applied by the next frame that draws
+
+/* ---------------- quality ----------------
+   Five steps, each cheaper than the one before. The first choice is made behind the boot screen with timed frames;
+   after that every 3D scene is watched once, for its first second or two. It only ever goes down, so it never flickers. */
+const STEPS = [
+  { px: 1.5, ao: true, bloom: 1, shadow: 2048, msaa: 4 },
+  { px: 1, ao: true, bloom: 1, shadow: 2048, msaa: 4 },
+  { px: 1, ao: false, bloom: .5, shadow: 2048, msaa: 4 },
+  { px: 1, ao: false, bloom: .5, shadow: 1024, msaa: 2 },
+  { px: .7, ao: false, bloom: .35, shadow: 1024, msaa: 0 },
+];
+let level = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 800 ? 2 : 0;       // phones start in the middle
+const setLevel = n => {
+  level = clamp(n, level, STEPS.length - 1);
+  const q = STEPS[level];
+  gtao.enabled = q.ao;
+  composer.renderTarget2.samples = q.msaa; composer.renderTarget2.dispose();
+  if (key.shadow.mapSize.x !== q.shadow) { key.shadow.mapSize.set(q.shadow, q.shadow); key.shadow.map?.dispose(); key.shadow.map = null; }
+  sized = false;
+};
+const draw = () => { composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; composer.render(); };
+// programs are compiled for the target the composer draws into (compiled for the screen they would not be reused)
+const compile = async () => {
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(composer.renderTarget2);
+  let done; try { done = renderer.compileAsync(scene, camera); } catch { /* compiled on first use instead */ }
+  renderer.setRenderTarget(was);
+  try { await Promise.race([done, wait(4000)]); } catch { /* same */ }
+};
+let cost = 1e9;                                                // GPU time of one frame, measured behind the boot screen
+async function warmUp() {
+  setLevel(level); resize();
+  camera.position.set(9, 3, 11); camera.lookAt(0, .3, 0);
+  await compile();
+  const gl = renderer.getContext(), px = new Uint8Array(4);
+  // reading one pixel back waits for the GPU, so this is the true cost of a frame
+  const frameCost = () => { const t0 = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t0; };
+  frameCost();                                                 // uploads the textures: not counted
+  for (;;) {
+    let best = 1e9;
+    for (let i = 0; i < 3 && best > 12; i++) { await new Promise(r => { requestAnimationFrame(r); setTimeout(r, 120); }); best = Math.min(best, frameCost()); }
+    cost = best;
+    if (best < 12 || level === STEPS.length - 1) break;
+    setLevel(best > 60 ? STEPS.length - 1 : level + 1); resize(); frameCost();
+  }
+}
+// the running watch: one verdict per 3D scene, from the median of its real frame times
+const watch = { zone: null, skip: 0, times: [], done: {} };
+function judge(zone, ms) {
+  if (watch.zone !== zone) Object.assign(watch, { zone, skip: 20, times: [] });
+  if (watch.done[zone] || document.hidden || ms > 1500 || watch.skip-- > 0) return;
+  watch.times.push(ms);
+  if (watch.times.length < 40 && (watch.times.length < 6 || watch.times.reduce((a, b) => a + b, 0) < 1600)) return;
+  const n = watch.times.sort((a, b) => a - b).length, mid = watch.times[n >> 1];
+  const capped = Math.abs(mid - 33.3) < 1.5 && watch.times[n * .8 | 0] - watch.times[n * .2 | 0] < 2 && cost < 12;     // a steady 30 fps from the system (battery saver), not a slow GPU
+  watch.times = []; watch.skip = 8;
+  if (mid < 24 || capped || level === STEPS.length - 1) { watch.done[zone] = true; return; }
+  setLevel(mid > 70 ? STEPS.length - 1 : level + 1);
+}
+
+/* ---------------- lost context ----------------
+   The driver can take the context away (sleep, a driver reset, too many tabs): still pictures until it comes back. */
+let lost = false;
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; document.body.classList.add('still'); });
+canvas.addEventListener('webglcontextrestored', () => {
+  lost = false; sized = false;
+  scene.environment = studioEnv();                              // it was drawn on the GPU, so it has to be drawn again
+  if (shipReady) document.body.classList.remove('still');
+  dispatchEvent(new Event('feisar:context-restored'));
+});
 
 const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
 addEventListener('pointermove', e => { mouse.x = e.clientX / innerWidth - .5; mouse.y = e.clientY / innerHeight - .5; });
 
 /* ---------------- ignition ---------------- */
-let igniteT = -1, igniteAt = 0;
+let igniteAt = 0, revealDone = false;
 // the reveal plays once both the interface has opened and the craft is loaded, whichever comes last
-const ignite = () => { if (igniteT >= 0 || !shipReady) return; igniteT = 0; igniteAt = performance.now(); if (REDUCED) { REVEAL.value = -1e3; revealDone = true; } };
-addEventListener('feisar:ignite', ignite);
+const ignite = now => { igniteAt = now; if (REDUCED) { REVEAL.value = -1e3; revealDone = true; } };
 
 /* ---------------- hero camera keys ---------------- */
 const KEYS = [
@@ -480,259 +583,280 @@ const sampleKeys = p => {
 const camNames = ['A-01', 'B-02', 'C-03', 'D-04'];
 
 /* ---------------- frame ---------------- */
-const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0);
-let idleT = 0, idleMix = 0, revealDone = false;
-let prevZoneFrames = 0, last = performance.now(), t = 0, vel = 0, prevZone = null, trackS = 0, trackSpeed = 0, flash = 0, warp = 0, lastKick = 0;
+const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
+let last = performance.now(), t = 0, vel = 0, prevZone = null, frameMs = 16, idleT = 0, idleMix = 0;
+let trackS = 0, trackSpeed = 0, lap = 1, lapT = 0, floorZ = 0, dustZ = 0, lastKick = 0, kickAt = -1e9;
 const ST = window.FEISAR_STAGE || (window.FEISAR_STAGE = { zone: null, p: 0, boost: 0, drag: 0, kick: 0 });
+const TOP_SPEED = 1632;                                        // km/h, from the engineering model (js/anatomy/model.js)
 const pSm = {};
 
 
-const qHinge = new THREE.Quaternion(), xAxis = new THREE.Vector3(1, 0, 0);
-function setBrakes(l, r) {
-  for (const [k, v] of [['L', l], ['R', r]]) {
-    const n = airbrakes[k]; if (!n) continue;
-    n.userData.a = lerp(n.userData.a || 0, v * .9, .15);
-    n.quaternion.copy(n.userData.q0).multiply(qHinge.setFromAxisAngle(xAxis, n.userData.a));
-  }
-}
+// the fog begins behind the craft, however far the camera has to stand on a narrow screen
+const haze = (near, far) => { scene.fog.near = near; scene.fog.far = far; };
 
 function explode(e) {
-  for (const pt of parts) pt.node.position.copy(pt.base).addScaledVector(pt.off, e * 1.35);
+  for (const pt of parts) pt.node.position.copy(pt.base).addScaledVector(pt.off, e * SPREAD);
+  emitters.visible = e > .02; emitters.position.copy(emitterOff).multiplyScalar(e * SPREAD);
 }
 
 function project(v) {
   tmp.copy(v).project(camera);
-  return [(tmp.x * .5 + .5) * W, (-tmp.y * .5 + .5) * H, tmp.z];
+  return [(tmp.x * .5 + .5) * W, (-tmp.y * .5 + .5) * H];
 }
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min((now - last) / 1000, .05); last = now;
-  t += dt; TIME.value = t;
-  vel = lerp(vel, ST.boost * 2600, .08);
-  if (ST.kick !== lastKick) { lastKick = ST.kick; flash = Math.max(flash, .5); warp = 1; }   // scene jump
-  warp = Math.max(0, warp - dt * 1.6);
-  mouse.sx = lerp(mouse.sx, mouse.x, .06); mouse.sy = lerp(mouse.sy, mouse.y, .06);
-
-  // ignition reveal — polled every frame (no reliance on event order): starts once the interface is open
-  // and the craft is loaded; failsafe after 12 s so the craft can never stay a hologram
-  if (igniteT < 0 && shipReady && (window.FEISAR_IGNITED || now > 12000)) ignite();
-  // ignition reveal
-  if (igniteT >= 0 && !revealDone) {
-    igniteT = Math.max(0, now - igniteAt) / 1000;                  // the frame clock can be a hair behind: never let it restart
-    const k = smooth(.15, 2.9, igniteT);
-    REVEAL.value = lerp(5.6, -3.9, k);
-    scanGroup.visible = k > 0 && k < 1;
-    scanGroup.position.z = REVEAL.value;
-    if (igniteT < .25) flash = Math.max(flash, 1 - igniteT / .25);
-    if (k >= 1) { REVEAL.value = -1e3; scanGroup.visible = false; revealDone = true; }
-  }
-  flash = Math.max(0, flash - dt * 2.2);
-
-  // launch scene at rest: the craft alternates between solid and holographic wireframe with the scan sweep;
-  // as soon as the cinematic starts (scroll / hold) it returns to solid and stays solid
-  if (revealDone && shipReady) {
-    const idle = ST.zone === 'hero' && ST.idle && !REDUCED;
-    idleT = idle ? idleT + dt : 0;
-    // 2 s solid → .6 s sweep → 2 s wireframe → .6 s sweep back
-    const c = idleT % 5.2, target = idle && c > 2 && c < 4.6 ? 1 : 0;
-    idleMix += clamp(target - idleMix, -dt / (idle ? .6 : .3), dt / .6);
-    if (idleMix > .001) {
-      REVEAL.value = lerp(-3.9, 5.6, idleMix);
-      scanGroup.visible = idleMix < .999; scanGroup.position.z = REVEAL.value;
-    } else if (REVEAL.value > -1e2) { REVEAL.value = -1e3; scanGroup.visible = false; idleMix = 0; }
-  }
-
-  // the active zone comes from the scene controller
+  const ms = now - last; last = now;
   const name = ST.zone;
-  canvas.style.opacity = name ? 1 : 0;
-  if (!name || !shipReady) return;
+  if (canvas._on !== !!name) { canvas._on = !!name; canvas.style.opacity = name ? 1 : 0; }
+  if (!name || !shipReady || lost) return;                     // nothing of this is on screen: no work
   if (name === 'anatomy') { prevZone = name; window.FEISAR_ANATOMY?.frame(now); return; }   // js/anatomy draws this one
-  if (prevZone === 'anatomy') resize();                                                      // and may have used another canvas size
-  const p = ST.p;
-  if (name !== prevZone) pSm[name] = p;
-  pSm[name] = lerp(pSm[name], p, 1 - Math.pow(.004, dt));
-  const P = pSm[name];
-  const wide = W > 900;
+  if (prevZone === 'anatomy' || !sized) resize();                                            // and may have used another canvas size
+  judge(name, ms);
+
+  const dt = clamp(ms / 1000, 0, .5);                          // real time; only a tab that comes back from the background is capped
+  frameMs = lerp(frameMs, Math.min(ms, 1000), .2);
+  const calm = clamp((90 - frameMs) / 50, 0, 1);               // full-screen flashes and blurs need frames: below ~11 fps there are none
+  t += dt; TIME.value = t;
+  vel = lerp(vel, ST.boost, ease(5, dt));
+  mouse.sx = lerp(mouse.sx, mouse.x, ease(3.7, dt)); mouse.sy = lerp(mouse.sy, mouse.y, ease(3.7, dt));
+  if (ST.kick !== lastKick) { lastKick = ST.kick; kickAt = now; }                            // scene jump
+  let flash = .5 * clamp(1 - (now - kickAt) / 230, 0, 1);
+  const warp = calm * clamp(1 - (now - kickAt) / 620, 0, 1);
+
+  // ignition reveal, once: the scan plane sweeps the hologram into the solid craft
+  if (!revealDone) {
+    if (!igniteAt && (window.FEISAR_IGNITED || now > 12000)) ignite(now);
+    const T = igniteAt ? (now - igniteAt) / 1000 : 0, k = calm < .2 && T > .3 ? 1 : smooth(.15, 2.9, T);
+    if (igniteAt) flash = Math.max(flash, clamp(1 - T / .6, 0, 1) ** 2);
+    REVEAL.value = lerp(5.6, -3.9, k);
+    scanGroup.visible = k > 0 && k < 1; scanGroup.position.z = REVEAL.value;
+    if (k >= 1 || REDUCED) { REVEAL.value = -1e3; scanGroup.visible = false; revealDone = true; }
+  } else {
+    // launch scene at rest: now and then the scan shows the craft as a hologram for a moment;
+    // as soon as the cinematic starts (scroll / hold) it returns to solid and stays solid
+    const idle = name === 'hero' && ST.idle && !REDUCED && calm > .5;
+    idleT = idle ? idleT + dt : 0;
+    const c = idleT % 11.4, target = idle && c > 7 && c < 9.7 ? 1 : 0;                       // 7 s solid, .9 s sweep, 1.8 s hologram, .9 s back
+    idleMix = clamp(idleMix + clamp(target - idleMix, -dt / (idle ? .9 : .3), dt / .9), 0, 1);
+    scanGroup.visible = idleMix > .001 && idleMix < .999;
+    REVEAL.value = idleMix > .001 ? lerp(-3.9, 5.6, idleMix) : -1e3;
+    scanGroup.position.z = REVEAL.value;
+  }
 
   if (name !== prevZone) {
+    pSm[name] = ST.p;
     studio.visible = name !== 'track';
     if (name === 'track' && !track) track = buildTrack();
     if (track) track.g.visible = name === 'track';
     gate.visible = name === 'hero';
-    lines.visible = true;
     camera.up.set(0, 1, 0);
     shipRoot.position.set(0, 0, 0); shipRoot.quaternion.identity();
-    if (name !== 'eng') explode(0);
-    scene.fog.near = name === 'track' ? 40 : 18; scene.fog.far = name === 'track' ? 340 : 70;
-    scene.fog.color.set(name === 'track' ? 0xe9eff7 : 0xeef2f8);
-    skyU.bottom.value.set(name === 'track' ? 0xc9d8ec : 0xd9e3f0);
-    prevZone = name; prevZoneFrames = 0;
+    if (name !== 'eng') { explode(0); WIRE_ALL.value = 0; }
+    if (name === 'track') { trackS = 0; trackSpeed = .25; lap = 1; lapT = 0; }              // every visit starts on the line
+    const far = name === 'track';
+    scene.fog.color.set(far ? 0xe9eff7 : 0xeef2f8);
+    skyU.top.value.set(far ? 0xcfe0f4 : 0xf7f9fc); skyU.bottom.value.set(far ? 0xb4c8e2 : 0xd9e3f0);
+    key.intensity = far ? 1.7 : 2.1; scene.environmentIntensity = far ? .55 : .8; bloom.strength = far ? .24 : .38;    // daylight, so the road keeps its colour
+    engFit = null;
+    prevZone = name;
   }
-
-  let speedAmt = 0, blur = 0, aberr = .0015, audioSpeed = .2;
+  const P = pSm[name] = lerp(pSm[name], ST.p, ease(5.5, dt));
+  const wide = W > 900, side = wide || W > H * 1.2;            // side: text on the left, craft on the right (desktop and phones held sideways)
+  let blur = 0, aberr = .0015;
 
   if (name === 'hero') {
     const [az0, el, d0, lookY, off] = sampleKeys(P);
-    const dist = d0 * (W < 700 ? 1.45 : 1);
+    // on narrow windows the text takes half the width: the craft stands further away and further to the right
+    const narrow = side ? clamp((wide ? Math.max(1.69 * H, 1450) : 2.46 * H) / W, 1, 1.45) : 1, dist = d0 * (side ? narrow : 1.45);
     const launch = REDUCED ? 0 : smooth(.84, 1, P);
     const az = az0 + mouse.sx * .25 * (1 - smooth(.7, .8, P));
     const elv = el + mouse.sy * .08;
-    camera.fov = W < 700 ? 44 : 32;
+    camera.fov = side ? 32 : 44;
+    haze(dist + 4, dist + 56);
     camera.position.set(Math.sin(az) * Math.cos(elv) * dist, Math.sin(elv) * dist + lookY, Math.cos(az) * Math.cos(elv) * dist);
     camera.lookAt(0, lookY, 0);
-    camera.setViewOffset(W, H, (wide ? off : 0) * W, wide ? 0 : -H * .24 * (1 - smooth(.1, .2, P)), W, H);
+    camera.setViewOffset(W, H, (side ? off * (1 + (narrow - 1) * .7) : 0) * W, side ? 0 : -H * .24 * (1 - smooth(.1, .2, P)), W, H);
     camera.updateProjectionMatrix();
     shipRoot.position.set(0, Math.sin(t * 1.7) * .09, launch * launch * 70);
     shipRoot.rotation.set(Math.sin(t * 1.3) * .015 - launch * .04, mouse.sx * .1 * (1 - smooth(.15, .25, P)), Math.sin(t * .9) * .03 - mouse.sx * .14 * (1 - launch));
-    setBrakes(mouse.sx < -.12 ? .9 : 0, mouse.sx > .12 ? .9 : 0);
-    const thrust = .45 + smooth(.66, .86, P) * .8 + Math.min(vel / 3000, .5);
+    const run = smooth(.5, .97, P), thrust = .45 + smooth(.66, .86, P) * .8 + vel * .45;     // run: 0 on the stand, 1 at top speed
     plumes.forEach(pl => { pl.material.opacity = (.16 + thrust * .18) * (.85 + Math.random() * .15); pl.scale.set(1, .5 + thrust * .9, 1); });
-    speedAmt = REDUCED ? 0 : .1 + smooth(.62, .84, P) * .9 + Math.min(vel / 2500, .6);
+    const speedAmt = REDUCED ? 0 : run;
     blur = launch * .04; aberr = .0005 + speedAmt * .0012;
-    audioSpeed = .2 + thrust * .35 + launch * .4;
     field.scale.setScalar(1 + Math.sin(t * 2) * .03); field2.rotation.z = t * .4;
     gate.rotation.z = t * .1;
     gate.children.forEach((s, i) => { if (s.geometry === starGeo) s.rotation.y = t * 1.2 + i; });
-    grid.position.z = -((t * (2 + speedAmt * 30)) % 2);
-    dust.position.z = -((t * (1 + speedAmt * 20)) % 35);
+    floorZ = (floorZ + dt * speedAmt * 34) % 2; grid.position.z = -floorZ;                   // the floor stands still while the craft does
+    dustZ = (dustZ + dt * (.6 + speedAmt * 20)) % 35; dust.position.z = -dustZ;
     updateLines(speedAmt, dt, false);
 
     heroContent.style.opacity = 1 - smooth(.04, .13, P);
     heroContent.style.transform = `translateY(${wide ? -46 : 0}%) translateX(${-smooth(.04, .14, P) * 80}px)`;
     if (scrollHint) scrollHint.style.opacity = 1 - smooth(.01, .05, P);
-    bgType.style.transform = `translateY(-50%) translateX(${-P * 30}vw)`;
+    if (bgType) bgType.style.transform = `translateY(-50%) translateX(${-P * 30}vw)`;
     callouts.forEach((el, i) => {
       const o = win(P, calloutWin[i][0], calloutWin[i][1], .03);
-      el.style.opacity = o;
-      if (o < .01) return;
+      if (o < .01 && !el._on) return;
+      el._on = o >= .01; el.style.opacity = o;
       tmp2.copy(calloutAnch[i]).applyMatrix4(ship.matrixWorld);
       const [x, y] = project(tmp2);
       el.classList.toggle('flip', x > W * .55);
       el.style.transform = `translate(${x}px, ${y}px)`;
     });
-    stories.forEach((el, i) => { const o = win(P, storyWin[i][0], storyWin[i][1], .035); el.style.opacity = o; el.style.transform = `translateY(${(1 - o) * 30}px)`; });
-    if ((t * 10 | 0) % 2 === 0) {
-      roVel.textContent = Math.round(380 + thrust * 520 + launch * 900 + Math.random() * 8);
-      roFld.textContent = (99.9 + Math.random() * .099).toFixed(3);
-      roCam.textContent = camNames[P < .18 ? 0 : P < .45 ? 1 : P < .7 ? 2 : 3];
-    }
+    stories.forEach((el, i) => { const o = win(P, storyWin[i][0], storyWin[i][1], .035); if (o < .01 && !el._on) return; el._on = o >= .01; el.style.opacity = o; el.style.transform = `translateY(${(1 - o) * 30}px)`; });
+    put(roVel, thousands(Math.round(TOP_SPEED * run)));
+    put(roFld, (99.95 + .04 * Math.sin(Math.floor(t * 2) * 1.7)).toFixed(2));
+    put(roCam, camNames[P < .18 ? 0 : P < .45 ? 1 : P < .7 ? 2 : 3]);
   }
 
   if (name === 'track' && track) {
     const { P: TP, T: TT, R: TR, U: TU, N } = track;
+    haze(40, 340);
     // the craft laps the circuit on its own; holding the pointer / space boosts it
-    trackSpeed = lerp(trackSpeed, .55 + ST.boost * .9, 1 - Math.pow(.15, dt));
-    trackS += dt * trackSpeed * .028;
-    const s = ((trackS % 1) + 1) % 1, fi = s * N, i0 = Math.floor(fi), i1 = (i0 + 1) % N, f = fi - i0;
-    const pos = TP[i0].clone().lerp(TP[i1], f), tan = TT[i0].clone().lerp(TT[i1], f).normalize();
+    trackSpeed = lerp(trackSpeed, REDUCED ? 0 : .55 + ST.boost * .9, ease(1.9, dt));
+    if (REDUCED) { trackS = .42; trackSpeed = 0; lapT = 0; } else { trackS += dt * trackSpeed * .028; lapT += dt; }      // reduced motion: parked on a good stretch, clock at zero
+    if (trackS >= 1) { trackS -= 1; lap++; lapT = trackS / (trackSpeed * .028); }            // over the line: a new lap, a new clock
+    const fi = trackS * N, i0 = Math.floor(fi) % N, i1 = (i0 + 1) % N, f = fi % 1;
+    const pos = camPos.copy(TP[i0]).lerp(TP[i1], f).clone(), tan = TT[i0].clone().lerp(TT[i1], f).normalize();
     const right = TR[i0].clone().lerp(TR[i1], f).normalize(), up = TU[i0].clone().lerp(TU[i1], f).normalize();
-    const sway = Math.sin(t * .8) * 1.1;
+    const sway = REDUCED ? 0 : Math.sin(t * .8) * 1.1;
     pos.addScaledVector(up, .8 + Math.sin(t * 2.3) * .05).addScaledVector(right, sway);
-    const m4 = new THREE.Matrix4().makeBasis(right, up, tan);
     shipRoot.position.copy(pos);
-    shipRoot.quaternion.setFromRotationMatrix(m4);
-    shipRoot.rotateZ(-Math.cos(t * .8) * .18);
-    const back = (i0 - 27 + N) % N;
-    camPos.copy(TP[back]).addScaledVector(TU[back], 3.1).addScaledVector(TR[back], sway * .6);
-    camera.position.copy(camPos);
+    shipRoot.quaternion.setFromRotationMatrix(m4.makeBasis(right, up, tan));
+    shipRoot.rotateZ(REDUCED ? 0 : -Math.cos(t * .8) * .18);
+    // the camera follows a point behind the craft, between two samples as well (whole samples would judder at speed)
+    const b0 = (i0 - 21 + N) % N, b1 = (b0 + 1) % N;
+    camera.position.copy(TP[b0]).lerp(TP[b1], f).addScaledVector(TU[b0], 2.9 * (1 - f)).addScaledVector(TU[b1], 2.9 * f).addScaledVector(TR[b0], sway * .6);
     camTarget.copy(pos).addScaledVector(tan, 6).addScaledVector(up, .2);
-    camUp.copy(up).lerp(tmp.set(0, 1, 0), .4).normalize();
-    camera.up.copy(camUp);
+    camera.up.copy(camUp.copy(up).lerp(tmp.set(0, 1, 0), .4).normalize());
     camera.lookAt(camTarget);
-    camera.fov = (W < 700 ? 66 : 50) + Math.min(trackSpeed, 1.5) * 8;
+    const push = smooth(.55, 1.45, trackSpeed);
+    camera.fov = (side ? 48 : 64) + push * 14;
     camera.clearViewOffset(); camera.updateProjectionMatrix();
-    const turn = TT[(i0 + 10) % N].clone().cross(TT[i0]).y;
-    setBrakes(turn > .002 ? .9 : 0, turn < -.002 ? .9 : 0);
-    plumes.forEach(pl => { pl.material.opacity = .4 * (.85 + Math.random() * .15); pl.scale.set(1, 1.4 + Math.random() * .2, 1); });
-    speedAmt = .6 + Math.min(trackSpeed, 1) * .4;
-    blur = .012 + Math.min(trackSpeed, 1.2) * .025; aberr = .0003 + speedAmt * .0004;
-    audioSpeed = .55 + Math.min(trackSpeed, 1) * .45;
-    updateLines(speedAmt, dt, true);
+    plumes.forEach(pl => { pl.material.opacity = (.34 + push * .3) * (.85 + Math.random() * .15); pl.scale.set(1, 1.2 + push * .9 + Math.random() * .2, 1); });
+    blur = .006 + push * .03; aberr = .0003 + push * .0006;
+    updateLines(REDUCED ? 0 : .35 + push * .65, dt, true);
+    // the three words cross the screen once per lap, then leave the view to the craft
     tWords.forEach((el, i) => {
-      const a = i / tWords.length, b = (i + 1) / tWords.length, k = clamp((P - a) / (b - a), 0, 1);
-      el.style.opacity = Math.sin(k * Math.PI) ** .7;
+      const k = clamp(lapT / 4 - .15 - i * .9, 0, 1), o = REDUCED ? 0 : Math.sin(k * Math.PI) ** .7 * .6;
+      if (!o && !el._on) return;
+      el._on = o > 0; el.style.opacity = o;
       el.style.transform = `translate(-50%, -50%) scale(${.4 + k * k * 3.2})`;
-      el.style.filter = `blur(${Math.max(0, k - .7) * 20}px)`;
     });
-    const lap = 38.2 + P * 41 + (t % 100) * .01;
-    tkTime.textContent = `0${Math.floor(lap / 60)}:${(lap % 60).toFixed(2).padStart(5, '0')}`;
-    tkSpeed.textContent = String(Math.round(820 + Math.min(trackSpeed, 1.4) * 560 + Math.random() * 6)).padStart(4, '0');
-    tkBar.style.transform = `scaleX(${clamp(.4 + trackSpeed * .5, 0, 1)})`;
+    const kmh = Math.min(TOP_SPEED, TOP_SPEED * (trackSpeed / 1.45) ** .4);
+    put(tkTime, `${String(Math.floor(lapT / 60)).padStart(2, '0')}:${(lapT % 60).toFixed(2).padStart(5, '0')}`);
+    put(tkSpeed, thousands(Math.round(kmh)));
+    put(tkLap, String(lap));
+    tkBar.style.transform = `scaleX(${(kmh / TOP_SPEED).toFixed(3)})`;
   }
 
-  if (name === 'eng') {
-    const e = smooth(.1, .38, P) * (1 - smooth(.86, .98, P));
-    explode(e);
-    WIRE_ALL.value = e * .55;
-    const az = -.5 - P * 1.1 + mouse.sx * .3 + ST.drag, el = .5 + mouse.sy * .1, dist = 27 * (W < 700 ? 1.45 : 1);
-    camera.position.set(Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist + .4, Math.cos(az) * Math.cos(el) * dist);
-    camera.lookAt(0, .5, -.4);
-    camera.fov = W < 700 ? 44 : 32;
-    camera.setViewOffset(W, H, wide ? -W * .05 : 0, wide ? -H * .04 : -H * .12, W, H);
-    camera.updateProjectionMatrix();
-    shipRoot.position.set(0, Math.sin(t * 1.5) * .06, 0);
-    shipRoot.rotation.set(0, 0, 0);
-    setBrakes(e * 1.1, e * 1.1);
-    plumes.forEach(pl => { pl.material.opacity = .12 * (1 - e); });
-    field2.rotation.z = t * .3;
-    updateLines(.08, dt, false);
-    ship.updateMatrixWorld(true);
-    const [cx, cy] = project(tmp.set(0, .3, -.4).applyMatrix4(ship.matrixWorld));
-    // technical-drawing callouts: labels stacked in two columns either side of the craft, leader lines to the parts
-    const items = [];
-    engLabels.forEach((lab, i) => {
-      const part = parts.find(pt => pt.node.name === lab.dataset.part);
-      if (!part) return;
-      tmp2.copy(anchors[part.node.name]).addScaledVector(part.off, e * 1.35).applyMatrix4(ship.matrixWorld);
-      const [x, y] = project(tmp2);
-      // one shared timing (symmetric when scrolling back up): lines draw first, then the labels fade in
-      const o = smooth(.3, .42, P) * (1 - smooth(.76, .84, P));
-      items.push({ lab, x, y, o });
-    });
-    [...items].sort((a, b) => a.x - b.x).forEach((it, k) => { it.left = k < Math.floor(items.length / 2); });
-    const colW = Math.min(W * .27, 420), gap = 58, svgParts = [];
-    if (!wide) items.forEach(it => {                  // phones: numbered markers on the parts, no columns
-      it.lab.classList.remove('flip');
-      it.lab.style.opacity = smooth(.55, 1, it.o);
-      it.lab.style.transform = `translate(${it.x}px, ${it.y}px)`;
-    });
-    for (const left of wide ? [true, false] : []) {
-      const col = items.filter(it => it.left === left).sort((a, b) => a.y - b.y);
-      const floor = left && wide ? engIntro.getBoundingClientRect().bottom + 50 : H * .2;
-      const top = Math.max(floor, cy - (col.length - 1) * gap / 2 - 40);
-      col.forEach((it, k) => { it.ly = Math.max(it.y, top + k * gap); });
-      for (let k = col.length - 2; k >= 0; k--) col[k].ly = Math.min(col[k].ly, col[k + 1].ly - gap);
-      col.forEach(it => {
-        const lx = left ? Math.max(260, cx - colW) : Math.min(W - 280, cx + colW);
-        const ex = lx + (left ? 34 : -34);
-        it.lab.classList.toggle('flip', left);
-        it.lab.style.opacity = smooth(.55, 1, it.o);
-        it.lab.style.transform = `translate(${lx + (left ? -6 : 6)}px, ${it.ly}px)`;
-        if (it.o > .02) {
-          const len = Math.hypot(ex - it.x, it.ly - it.y) + Math.abs(lx - ex);
-          svgParts.push(`<g opacity="${Math.min(1, it.o * 1.4).toFixed(3)}"><path d="M${it.x.toFixed(1)},${it.y.toFixed(1)} L${ex.toFixed(1)},${it.ly.toFixed(1)} L${lx.toFixed(1)},${it.ly.toFixed(1)}" stroke-dasharray="${len.toFixed(0)}" stroke-dashoffset="${((1 - it.o) * len).toFixed(0)}"/>` +
-            `<circle class="halo" cx="${it.x.toFixed(1)}" cy="${it.y.toFixed(1)}" r="${((9 + Math.sin(t * 3 + it.x) * 2) * it.o).toFixed(1)}"/><circle cx="${it.x.toFixed(1)}" cy="${it.y.toFixed(1)}" r="${(3.5 * it.o).toFixed(2)}"/></g>`);
-        }
-      });
-    }
-    engLines.innerHTML = svgParts.join('');
-  } else WIRE_ALL.value = 0;
+  if (name === 'eng') drawEngineering(P, dt);
 
   // post fx
   fx.uniforms.uTime.value = t;
-  fx.uniforms.uBlur.value = REDUCED ? 0 : blur + warp * warp * .09;
-  aberr += warp * .006;
-  fx.uniforms.uAberr.value = REDUCED ? 0 : aberr;
-  fx.uniforms.uFlash.value = flash;
+  fx.uniforms.uBlur.value = REDUCED ? 0 : blur * calm + warp * warp * .09;
+  fx.uniforms.uAberr.value = REDUCED ? 0 : aberr + warp * .006;
+  fx.uniforms.uFlash.value = REDUCED ? 0 : flash * calm;
 
   key.position.copy(shipRoot.position).add(tmp.set(6, 12, 8));
   key.target.position.copy(shipRoot.position);
   for (const pl of plumes) for (const [m, k] of pl.userData.layers) m.material.uniforms.uPower.value = pl.material.opacity * k;
-  composer.render();
+  draw();
+}
+
+/* ---------------- engineering ----------------
+   The craft, taken apart, is fitted into the space that the text and the two columns of labels leave free.
+   Every part has a fixed side and a fixed place in its column (FEISAR.BODY, js/data.js), so nothing swaps while it turns. */
+const ENG = { az: -1.16, el: .5, target: new THREE.Vector3(0, .5, -.4) };
+let engFit = null;
+function fitEngineering() {
+  const phone = W < 1280 || H < 560;                          // no room for columns: one card (main.js) and numbered marks on the parts
+  engScene.classList.toggle('is-compact', phone);
+  const left = engIntro.offsetLeft, textEnd = engIntro.offsetTop + engIntro.offsetHeight;
+  const width = s => Math.max(0, ...engItems.filter(it => it.side === s).map(it => it.lab.firstElementChild.nextElementSibling?.offsetWidth || it.lab.offsetWidth));
+  const colL = phone ? 0 : width('l'), colR = phone ? 0 : width('r'), card = document.querySelector('.eng-card');
+  const foot = phone && card ? H - card.offsetTop + 14 : 104;
+  const region = !phone ? { x: left + colL + 34, y: textEnd - 50, w: W - 2 * left - colL - colR - 68, h: H - textEnd + 50 - foot - 20 }
+    : W > H ? { x: W * .46, y: 64, w: W * .54 - 16, h: H - 128 } : { x: 14, y: textEnd + 14, w: W - 28, h: Math.max(180, H - textEnd - 14 - foot) };
+  const tall = phone && W < H, az = tall ? -.58 : ENG.az, el = tall ? .66 : ENG.el, fov = 32;      // upright phones: nose towards you, so the craft is as tall as it is wide
+  const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+  const rx = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az)), ry = new THREE.Vector3().crossVectors(dir, rx);
+  const f = H / 2 / Math.tan(fov * Math.PI / 360);
+  let dist = 27, a, b;
+  for (let n = 0; n < 7; n++) {                                // perspective: a few rounds settle it
+    a = [1e9, 1e9]; b = [-1e9, -1e9];
+    for (const pt of parts) for (let c = 0; c < 8; c++) {
+      tmp.set(c & 1 ? pt.box.max.x : pt.box.min.x, c & 2 ? pt.box.max.y : pt.box.min.y, c & 4 ? pt.box.max.z : pt.box.min.z).addScaledVector(pt.off, SPREAD).sub(ENG.target); tmp.y += .3;
+      const k = f / (dist - tmp.dot(dir)), q = [tmp.dot(rx) * k, -tmp.dot(ry) * k];
+      for (const i of [0, 1]) { a[i] = Math.min(a[i], q[i]); b[i] = Math.max(b[i], q[i]); }
+    }
+    dist = clamp(dist * Math.max((b[0] - a[0]) / region.w, (b[1] - a[1]) / region.h), 18, 90);
+  }
+  engFit = { phone, az, el, fov, dist, left, region, ox: W / 2 + (a[0] + b[0]) / 2 - region.x - region.w / 2, oy: H / 2 + (a[1] + b[1]) / 2 - region.y - region.h / 2,
+    x: { l: left + colL, r: W - left - colR }, top: { l: textEnd + 40, r: 120 }, bottom: H - 128 };
+}
+function drawEngineering(P, dt) {
+  if (!engFit) fitEngineering();
+  const F = engFit, e = smooth(.1, .38, P);
+  haze(F.dist + 8, F.dist + 60);
+  explode(e);
+  WIRE_ALL.value = e * .55;
+  const az = F.az + (.6 - P) * 1.1 + mouse.sx * .3 + ST.drag, el = F.el + mouse.sy * .1;
+  camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(F.dist).add(ENG.target);
+  camera.lookAt(ENG.target);
+  camera.fov = F.fov;
+  camera.setViewOffset(W, H, F.ox, F.oy, W, H);
+  camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  shipRoot.position.set(0, .3 * e + Math.sin(t * 1.5) * .06, 0);
+  shipRoot.rotation.set(0, 0, 0);
+  plumes.forEach(pl => { pl.material.opacity = .12 * (1 - e); });
+  field2.rotation.z = t * .3;
+  updateLines(0, dt, false);
+  shipRoot.updateMatrixWorld(true);
+
+  const show = smooth(.3, .42, P), turned = 1 - smooth(.7, 1.15, Math.abs(ST.drag));       // seen from behind, the lines would cross the craft
+  for (const it of engItems) {
+    tmp2.copy(it.at).addScaledVector(it.part.off, e * SPREAD).applyMatrix4(ship.matrixWorld);
+    [it.x, it.y] = project(tmp2);
+  }
+  if (F.phone) { drawMarks(show); return; }
+  for (const s of ['l', 'r']) {
+    const col = engItems.filter(it => it.side === s), gap = Math.min(64, (F.bottom - F.top[s]) / Math.max(1, col.length - 1));
+    col.forEach((it, k) => { it.ly = Math.max(it.y + it.rise, k ? col[k - 1].ly + gap : F.top[s]); });
+    for (let k = col.length - 1, y = F.bottom; k >= 0; k--) { col[k].ly = Math.min(col[k].ly, y); y = col[k].ly - gap; }
+    const lx = F.x[s], ex = lx + (s === 'l' ? 34 : -34), o = show * turned;
+    for (const it of col) {
+      it.lab.style.opacity = smooth(.55, 1, o);
+      it.lab.style.transform = `translate(${lx}px, ${it.ly.toFixed(1)}px)`;
+      // the line bends next to the label, or (near) next to the part, to run above its neighbours
+      const bx = it.near ? it.x + Math.sign(lx - it.x) * Math.abs(it.ly - it.y) * .6 : ex, len = Math.hypot(bx - it.x, it.ly - it.y) + Math.abs(lx - bx);
+      it.g.setAttribute('opacity', Math.min(1, show * 1.4).toFixed(3));
+      it.path.setAttribute('d', `M${it.x.toFixed(1)},${it.y.toFixed(1)} L${bx.toFixed(1)},${it.ly.toFixed(1)} L${lx},${it.ly.toFixed(1)}`);
+      it.path.setAttribute('stroke-dasharray', len.toFixed(0)); it.path.setAttribute('stroke-dashoffset', ((1 - o) * len).toFixed(0));
+      for (const c of [it.halo, it.dot]) { c.setAttribute('cx', it.x.toFixed(1)); c.setAttribute('cy', it.y.toFixed(1)); }
+      it.halo.setAttribute('r', ((9 + Math.sin(t * 3 + it.n) * 2) * show).toFixed(1)); it.dot.setAttribute('r', (3.5 * show).toFixed(2));
+    }
+  }
+}
+// phones: a number on each part; numbers that would touch are pushed apart, the chosen one stays exactly on its part
+function drawMarks(show) {
+  const gap = 27, pos = engItems.map(it => [it.x, it.y]);
+  for (let n = 0; n < 6; n++) for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++) {
+    let dx = pos[j][0] - pos[i][0], dy = pos[j][1] - pos[i][1]; const d = Math.hypot(dx, dy) || .01;
+    if (d >= gap) continue;
+    const k = (gap - d) / d / 2, fi = i === ST.part ? 0 : j === ST.part ? 2 : 1, fj = 2 - fi; dx *= k; dy *= k;
+    pos[i][0] -= dx * fi; pos[i][1] -= dy * fi; pos[j][0] += dx * fj; pos[j][1] += dy * fj;
+  }
+  engItems.forEach((it, i) => {
+    it.lab.style.opacity = show;
+    it.lab.style.transform = `translate(${clamp(pos[i][0], 16, W - 16).toFixed(1)}px, ${pos[i][1].toFixed(1)}px)`;
+  });
 }
 
 function updateLines(amt, dt, camSpace) {
+  lines.visible = amt > .01;
+  if (!lines.visible) return;
   lineMat.opacity = Math.min(1, amt) * .8;
   const sp = 12 + amt * 110;
   if (camSpace) {
@@ -740,7 +864,7 @@ function updateLines(amt, dt, camSpace) {
   } else { lines.position.set(0, 0, 0); lines.quaternion.identity(); }
   for (let i = 0; i < LINES; i++) {
     const d = lineData[i];
-    d.z += (camSpace ? 1 : -1) * sp * d.sp * dt;
+    d.z += (camSpace ? 1 : -1) * (sp * d.sp * dt % 90);
     if (camSpace) { if (d.z > 2) d.z -= 90; } else if (d.z < -45) d.z += 90;
     dummy.position.set(d.x, d.y - (camSpace ? 1 : 0), d.z);
     dummy.rotation.set(0, 0, 0);
@@ -750,5 +874,5 @@ function updateLines(amt, dt, camSpace) {
   lines.instanceMatrix.needsUpdate = true;
 }
 
-window.FEISAR_DEBUG = () => ({ reveal: REVEAL.value, igniteT, revealDone, idleMix, shipReady, zone: ST.zone, idle: ST.idle });
+window.FEISAR_DEBUG = () => ({ reveal: REVEAL.value, revealDone, idleMix, shipReady, lost, zone: ST.zone, idle: ST.idle, level, frameMs, flash: fx.uniforms.uFlash.value, fit: engFit, watch });
 requestAnimationFrame(frame);
