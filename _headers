@@ -1,9 +1,13 @@
-# Cloudflare Pages response headers. Pages, styles and scripts keep the Pages default (revalidate on every visit).
+# Cloudflare Pages response headers. The page itself keeps the Pages default (revalidate on every visit).
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+
+# the code: every version has a folder of its own (tools/build.mjs)
+/v/*
+  Cache-Control: public, max-age=31536000, immutable
 
 # three.js is pinned: a new version gets new files
 /assets/vendor/*

@@ -1087,4 +1087,6 @@
   });
   $('.form__again').addEventListener('click', () => { renew(); form.elements.team.focus(); });
   $('#acquire').addEventListener('scene:leave', renew);
+
+  window.FEISAR_READY = true;                                   // everything above ran: see the first script in index.html
 })();

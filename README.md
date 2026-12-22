@@ -22,7 +22,11 @@ Serve the folder with any static server, for example:
 python3 tools/serve.py 8097
 ```
 
-Then open http://localhost:8097. There is no build step; `npm run build` only copies the public files into `dist/`.
+Then open http://localhost:8097. No build is needed to work on it.
+
+`npm run build` (`tools/build.mjs`) writes `dist/`, which Cloudflare Pages publishes on every push to `main`. The code of
+each version goes into a folder named after its contents (`v/<hash>/`), so a page never loads code of another version, and
+the first script in `index.html` loads the page again if a file is still missing while a version is being published.
 
 ## Files
 

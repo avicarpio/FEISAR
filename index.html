@@ -17,6 +17,33 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://feisar.pages.dev/">
+  <script>
+    /* While a new version is being published a file of it can be missing for a few seconds. The page then loads itself
+       again, a little later each time, instead of staying blank. js/main.js says when everything has started. */
+    (() => {
+      const KEY = 'feisar:tries', MAX = 5;
+      let tries = MAX, asked = false;
+      try { tries = +sessionStorage.getItem(KEY) || 0; } catch { /* no storage: no counting, so no loading again */ }
+      const again = vital => {
+        if (asked || !vital && tries >= MAX) return;
+        asked = true;
+        const lost = tries >= MAX, box = document.createElement('div');
+        box.setAttribute('role', 'status');
+        box.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-content:center;justify-items:center;gap:20px;padding:24px;background:#fff;color:#0a1548;font:500 18px/1.5 system-ui,sans-serif;text-align:center';
+        box.textContent = lost ? 'The page could not load.' : 'A new version is landing. One moment…';
+        if (lost) { const b = document.createElement('button'); b.textContent = 'Try again'; b.style.cssText = 'padding:14px 26px;border:0;background:#0047bb;color:#fff;font:inherit;cursor:pointer'; b.onclick = () => { try { sessionStorage.removeItem(KEY); } catch {} location.reload(); }; box.append(b); }
+        if (vital) document.documentElement.append(box);
+        if (!lost) { try { sessionStorage.setItem(KEY, tries + 1); } catch { return; } setTimeout(() => { if (vital || document.body.classList.contains('is-loading')) location.reload(); }, 900 + 900 * tries); }
+      };
+      addEventListener('error', e => {
+        const el = e.target, url = el?.src || el?.href;
+        if (!url || !url.startsWith(location.origin) || !/^(SCRIPT|LINK)$/.test(el.tagName) || el.rel && el.rel !== 'stylesheet') return;
+        if (el.type !== 'module') again(true); else if (document.body.classList.contains('is-loading')) again(false);      // without its 3D the page still works
+      }, true);
+      addEventListener('DOMContentLoaded', () => { if (!window.FEISAR_READY) again(true); });
+      addEventListener('feisar:start', () => { if (!asked) try { sessionStorage.removeItem(KEY); } catch {} });
+    })();
+  </script>
   <link rel="preload" href="assets/fonts/michroma.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/saira.woff2" as="font" type="font/woff2" crossorigin>
   <!-- only the small technical face comes from outside, and nothing waits for it -->
