@@ -109,4 +109,8 @@ function podJet(a, s) {
   a.lathe(at(-2.79), AFT, [[0, .07], [0, .092], [.005, .096], [.03, .096], [.035, .092], [.035, .074], [0, .07]], { mat: 'gun', seg: 36 });
   for (let i = 0; i < 12; i++) { const q = i / 12 * TAU, c = Math.cos(q), t = Math.sin(q); a.box([x + c * .087, y + t * .087, -2.885], [.04, .005, .09], { mat: 'dark', up: [c, t, 0], dir: [c * .12, t * .12, -1], r: .0015 }); }
   for (let i = 0; i < 3; i++) { const q = i / 3 * TAU + .5, c = Math.cos(q), t = Math.sin(q), p = (r, z) => [x + c * r, y + t * r, z]; a.cyl(p(.095, -2.56), p(.099, -2.68), .0115, { mat: 'steel', seg: 14 }); a.cyl(p(.099, -2.68), p(.098, -2.785), .0055, { mat: 'white', seg: 10 }); a.ball(p(.098, -2.79), .0095, { mat: 'gun', seg: 12 }); a.ball(p(.095, -2.555), .0105, { mat: 'gun', seg: 12 }); }
+  a.part(`${n} · outlet sleeve`, 'Carries the jet through the tail, so that the skin stays cool.');
+  a.lathe(at(-2.955), AFT, [[0, .092], [0, .109], [.009, .109], [.012, .098], [.186, .098], [.19, .102], [.2, .102], [.2, .094], [.186, .092], [0, .092]], { mat: 'titan', seg: 40 });
+  for (const d of [.045, .075, .105, .135]) a.torus(at(-2.955 - d), AFT, .0915, .0016, { mat: 'gun', seg: 36, sides: 5 });
+  for (let i = 0; i < 3; i++) { const q = (i + .5) / 3 * TAU + .5, c = Math.cos(q) * .1035, t = Math.sin(q) * .1035; a.cyl([x + c, y + t, -2.55], [x + c, y + t, -2.957], .0042, { mat: 'steel', seg: 8 }); a.cyl([x + c, y + t, -2.963], [x + c, y + t, -2.971], .0075, { mat: 'gun', seg: 6 }); }
 }

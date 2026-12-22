@@ -90,7 +90,7 @@
 .anat__still { display: none; height: auto; mask: linear-gradient(90deg, transparent, #000 5% 95%, transparent), linear-gradient(transparent, #000 14% 84%, transparent); mask-composite: intersect; }
 .anatomy.no-3d, .still .anatomy { background: #fdfdff; }
 :is(.no-3d, .still) .anat__still { display: block; position: absolute; right: 0; top: 50%; width: 68%; transform: translateY(-50%); }
-:is(.no-3d, .still) :is(.anat__bar, .anat__tags, .anat__lines, .anat__load) { display: none; }
+:is(.no-3d, .still) :is(.anat__bar, .anat__tags, .anat__lines, .anat__load, .anat__go) { display: none !important; }
 
 /* the craft can pass behind the site's hint: give it paper to stand on */
 @media (min-width: 901px) {

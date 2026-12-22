@@ -6,7 +6,7 @@
    ========================================================== */
 import * as THREE from 'three';
 import { PARTS, MAT } from './kit.js';
-import { texturedMaterial, partMaterial, windowed } from './stage.js';
+import { texturedMaterial, partMaterial, windowed, navLit } from './stage.js';
 
 const T = .02;                                             // panel thickness, units (2.3 cm)
 /** panels in opening order. `off` is how far each one travels, `rot` [axis, angle, hinge point] how it swings.
@@ -58,12 +58,11 @@ function pieces(g) {
   return { of, box };
 }
 /** inner face and rim of an open shell, as a kit-style geometry (white composite rim, dark inner face) */
-function backing(g, centre, pid) {
+function backing(g, pid) {
   const P = g.attributes.position.array, n = P.length / 9, vn = new Map(), edges = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), N = [];
   for (let t = 0; t < n; t++) {
     a.fromArray(P, t * 9); b.fromArray(P, t * 9 + 3); c.fromArray(P, t * 9 + 6);
-    const m = a.clone().add(b).add(c).divideScalar(3), q = b.clone().sub(a).cross(c.clone().sub(a)); const area = q.length(); if (area < 1e-9) { N.push(null); continue; } q.divideScalar(area);
-    const ref = centre(m); if (q.dot(m.clone().sub(ref)) < 0) q.negate(); N.push(q);
+    const q = b.clone().sub(a).cross(c.clone().sub(a)); const area = q.length(); if (area < 1e-9) { N.push(null); continue; } q.divideScalar(area); N.push(q);      // the faces of the model all wind outwards
     const corner = [a, b, c].map((p, i) => { const e1 = [b, c, a][i].clone().sub(p).normalize(), e2 = [c, a, b][i].clone().sub(p).normalize(); return Math.acos(Math.max(-1, Math.min(1, e1.dot(e2)))); });
     for (let i = 0; i < 3; i++) { const k = keyOf(P, t * 3 + i), s = vn.get(k) || new THREE.Vector3(); s.addScaledVector(q, corner[i]); vn.set(k, s); const k2 = keyOf(P, t * 3 + (i + 1) % 3), e = k < k2 ? k + '|' + k2 : k2 + '|' + k; edges.has(e) ? edges.get(e).n++ : edges.set(e, { n: 1, i: t * 3 + i, j: t * 3 + (i + 1) % 3 }); }
   }
@@ -116,9 +115,9 @@ export function buildShell(model, stage) {
   // glow strips travel with the panel they are painted on
   const glow = pieces(src.glow.g), GP = src.glow.g.attributes.position.array, home = {};
   const near = b => { const c = [0, 1, 2].map(i => (b.lo[i] + b.hi[i]) / 2); let best = 'belly', bd = 9; for (const [id, list] of Object.entries(parts)) for (const [g] of list) { const p = g.attributes.position.array; for (let k = 0; k < p.length; k += 9) { const m = [0, 1, 2].map(i => (p[k + i] + p[k + 3 + i] + p[k + 6 + i]) / 3), d = Math.hypot(...m.map((x, i) => x - c[i])) - .25 * Math.cbrt(1); for (const q of [0, 3, 6]) { const e = Math.min(d, Math.hypot(p[k + q] - c[0], p[k + q + 1] - c[1], p[k + q + 2] - c[2])); if (e < bd) { bd = e; best = id; } } } } return best; };
-  for (const [c, b] of Object.entries(glow.box)) home[c] = isFunnel(b) || (b.lo[1] > .7 && b.hi[2] < 1) ? null : near(b);
+  const atJet = b => b.lo[2] < -2.9 && Math.hypot(Math.abs(b.lo[0] + b.hi[0]) / 2 - .66, (b.lo[1] + b.hi[1]) / 2 - .155) < .03;      // the inner lamp of each pair gives its place to the jet
+  for (const [c, b] of Object.entries(glow.box)) home[c] = atJet(b) || isFunnel(b) || (b.lo[1] > .7 && b.hi[2] < 1) ? null : near(b);
 
-  const axis = m => new THREE.Vector3(Math.abs(m.x) > .5 ? m.x * .72 : m.x * .2, Math.abs(m.x) > .5 ? THREE.MathUtils.lerp(.3, -.12, Math.min(1, (Math.abs(m.x) - .5) / 1.1)) : .42, m.z);
   const panels = {}, solid = []; let base = PARTS.length;
   for (const [id, list] of Object.entries(parts)) {
     const group = new THREE.Group(); group.name = id; const pid = PARTS.length; PARTS.push({ asm: 'hull', name: PANELS[id].name, note: '' });
@@ -127,7 +126,7 @@ export function buildShell(model, stage) {
       if (!g.attributes.position.count) continue;
       const mm = texturedMaterial(m.clone(), pid); mm.side = THREE.DoubleSide; mm.envMapIntensity = .6; if (mm.normalScale) mm.normalScale.setScalar(.35);
       win(mm); const front = new THREE.Mesh(g, mm); front.castShadow = front.receiveShadow = true; front.userData.pick = pickM; group.add(front);
-      if (id !== 'arms') { const back = new THREE.Mesh(backing(g, axis, pid), win(partMaterial())); back.castShadow = back.receiveShadow = true; if (id === 'belly') back.userData.pick = pickM; group.add(back); }      // the arms are closed boxes, nobody sees their inside
+      if (id !== 'arms') { const back = new THREE.Mesh(backing(g, pid), win(partMaterial())); back.castShadow = back.receiveShadow = true; if (id === 'belly') back.userData.pick = pickM; group.add(back); }      // the arms are closed boxes, nobody sees their inside
       if (!['canopy', 'arms'].includes(id)) solid.push(...g.attributes.position.array);
     }
     if (PANELS[id].phantom) {
@@ -145,7 +144,7 @@ export function buildShell(model, stage) {
   for (const id of Object.keys(parts)) {
     const g = pickTris(src.glow.g, (c, v, t) => home[glow.of[t]] === id); if (!g.attributes.position.count) continue;
     const m = src.glow.m.clone(); m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -2; m.side = THREE.FrontSide; m.emissiveIntensity = .9;
-    if (PANELS[id].hinge) g.translate(...PANELS[id].hinge[1].map(v => -v)); const tm = texturedMaterial(m, 0); if (id === 'belly') { windowed(tm); fieldGlow.push(tm); } const s = new THREE.Mesh(g, tm); s.userData.noPick = true; s.renderOrder = 2; panels[id].add(s);
+    if (PANELS[id].hinge) g.translate(...PANELS[id].hinge[1].map(v => -v)); const tm = navLit(texturedMaterial(m, 0)); if (id === 'belly') { windowed(tm); fieldGlow.push(tm); } const s = new THREE.Mesh(g, tm); s.userData.noPick = true; s.renderOrder = 2; panels[id].add(s);
   }
   return { panels, fieldGlow, envelope: new Envelope(new Float32Array(solid)), ids: [base, PARTS.length - 1] };
 }

@@ -144,6 +144,7 @@ export class Anatomy {
     let cam = false; if (this.fitS && Math.abs(this.fitS - this.cur) > 1e-6) { const k = REDUCED ? 1 : 1 - Math.exp(-dt * 6); this.cur += (this.fitS - this.cur) * k; if (Math.abs(this.fitS - this.cur) < this.fitS * 5e-4) this.cur = this.fitS; cam = true; } const w = this.dragging ? 16 : 5.2; let daz = this.goal.az - this.cam.az; if (Math.abs(daz) > 180) this.cam.az += Math.sign(daz) * 360;
     for (const k of ['az', 'el', 'zoom', 'x', 'y', 'z']) { const log = k === 'zoom', s = log ? Math.log(this.cam[k]) : this.cam[k], g = log ? Math.log(this.goal[k]) : this.goal[k]; let v = this.vel[k] || 0, x = s; const n = 3, h = dt / n; for (let i = 0; i < n; i++) { v += (w * w * (g - x) - 2 * w * v) * h; x += v * h; } const eps = k === 'az' || k === 'el' ? .01 : 2e-4; if (REDUCED || Math.abs(g - x) < eps && Math.abs(v) < eps * 4) { if (x !== g || s !== g) cam = cam || Math.abs(s - g) > eps * .1; x = g; v = 0; } else cam = true; this.vel[k] = v; this.cam[k] = log ? Math.exp(x) : x; }
     const { moving, geo } = this.craft.update(dt, { calm: REDUCED });
+    if (this.camMoves && !cam) this.pointer.moved = true;     // something else may lie under a mouse that has not moved
     this.camMoves = cam; if (cam || moving) { this.dirty = Math.max(this.dirty, 2); this.stillT = 0; } else this.stillT = (this.stillT || 0) + dt;
     // a slower machine moves the craft with fewer pixels; as soon as it stands still it gets one picture with all of them
     const full = this.top0 && this.scale < this.top0 && this.stillT > .12;

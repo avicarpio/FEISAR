@@ -30,15 +30,26 @@ const FX = `
     else { float w = fract(vFx.y * 2.1 - uTime * (k == 5 ? .55 : 1.1)), p = smoothstep(.55, .95, w) * (1. - smoothstep(.95, 1., w)); lit = p * uField * .9; glow = (k == 2 ? vec3(1.6, .75, .02) : k == 5 ? vec3(.05, .75, 1.3) : vec3(.9, 1., 1.25)) * p * uField; }
     diffuseColor.rgb *= 1. - .9 * lit; totalEmissiveRadiance += glow;
   }`;
-/** the windows in the belly, straight under the lift coils: two in the keel, a round one in each pod (see lift.js) */
+/** the windows in the belly, straight under the lift coils: two in the keel, a round one in each pod (see lift.js); and the two holes in the tail where the pod jets come out (see podJet in thrust.js) */
 const WINDOWS = `bool window(vec3 p) {
   if (p.y < .06 && abs(p.x) < .2835 && (p.z < 2.342 && p.z > .81 || p.z < .762 && p.z > -.77)) return true;
+  if (p.z < -2.9 && length(vec2(abs(p.x) - .726, p.y - .135)) < .0955) return true;
   vec3 q = vec3(abs(p.x) - 1.075, p.y + .0857, p.z + 1.615), n = vec3(.40013, .91563, .04029); float h = dot(q, n); return abs(h) < .07 && length(q - n * h) < .27;
 }\n`;
 export function windowed(m) {
   const was = m.onBeforeCompile, key = m.customProgramCacheKey?.();
   m.onBeforeCompile = (sh, r) => { was?.(sh, r); sh.vertexShader = 'varying vec3 vWin;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWin = position;'); sh.fragmentShader = 'varying vec3 vWin;\n' + WINDOWS + sh.fragmentShader.replace('void main() {', 'void main() {\n if (window(vWin)) discard;'); };
   m.customProgramCacheKey = () => `win-${key}`; return m;
+}
+/** position lights as on ships and aircraft: red to port, green to starboard. The livery came with them the other way round (js/world.js does the same) */
+export function navLit(m) {
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey?.(), swap = v => `#include <${v}_fragment>`;
+  m.onBeforeCompile = (sh, r) => {
+    was?.(sh, r); sh.vertexShader = 'varying vec3 vNav;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vNav = position;');
+    sh.fragmentShader = `varying vec3 vNav;\nvec3 navLights(vec3 c) { return vNav.z < -1.9 && abs(vNav.x) > .5 && max(c.r, c.g) > 2. * c.b && (c.r > 4. * c.g || c.g > 3. * c.r) ? c.grb : c; }\n` + sh.fragmentShader
+      .replace(swap('map'), swap('map') + '\n diffuseColor.rgb = navLights(diffuseColor.rgb);').replace(swap('emissivemap'), swap('emissivemap') + '\n totalEmissiveRadiance = navLights(totalEmissiveRadiance);');
+  };
+  m.customProgramCacheKey = () => `nav-${key}`; return m;
 }
 function patch(m, { attrs = true, id = 0, inner = false } = {}) {
   m.userData.fade = { value: 0 }; m.userData.id = { value: id }; m.userData.cut = { value: -99 };

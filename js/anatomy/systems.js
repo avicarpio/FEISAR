@@ -32,7 +32,7 @@ export const SYSTEMS = [
   { id: 'cell', no: 4, ch: 'survive', plain: 'Pilot', name: 'Pilot cell', city: 'Lisbon', land: 'Portugal', build: buildCell, view: [50, 28, 3.3], at: [.12, .78, .28], tag: 't',
     text: 'The strongest part of the craft. The pilot lies back 38 degrees so the blood stays in the head: at full thrust every kilo weighs six.',
     facts: [['Push on the pilot', `${n(M.launchG, 1)} g`], ['Pilot with suit', `${M.SHIP.pilot} kg`], ['Cell', `${M.kg('cell')} kg`]] },
-  { id: 'canopy', no: 5, ch: 'survive', plain: 'Canopy', name: 'Canopy', city: 'Torino', land: 'Italy', extra: 'Frame by Helsinki, Finland', panel: 'canopy', build: buildCanopy, view: [48, 22, 3], at: [.12, .66, 1.42], tag: 't',
+  { id: 'canopy', no: 5, ch: 'survive', plain: 'Canopy', name: 'Canopy', city: 'Torino', land: 'Italy', extra: 'Frame by Helsinki, Finland', panel: 'canopy', build: buildCanopy, view: [48, 22, 3.8], at: [.12, .66, 1.42], tag: 't',
     text: 'Nine panes of Italian glass in a Finnish frame. It opens in one piece, because it is the only way in and out.',
     facts: [['Panes', '9'], ['Opens', '62°'], ['Mass', `${M.kg('canopy')} kg`]] },
   { id: 'outriggers', no: 6, ch: 'body', plain: 'Cannons', name: 'Armacall outriggers', city: 'Warsaw', land: 'Poland', build: buildOutriggers, view: [64, 26, 4.2], at: [.63, .4, .1], look: [.62, .34, .34], tag: 'b',
@@ -65,7 +65,7 @@ export const SYSTEMS = [
   { id: 'harness', no: 15, ch: 'lift', plain: 'Cables and pipes', name: 'Lines and harness', city: 'Bremen', land: 'Germany', build: buildHarness, view: [58, 28, 1.7], at: [.42, .16, 1.55], look: [.1, .3, .5], tag: 'b',
     text: 'Yellow carries power, light blue cold, orange heat, white orders. Power runs down the left side and orders down the right, so no single hit cuts both.',
     facts: [['Power', `${M.SHIP.tapMW} MW from the exhaust`], ['Data trunks', '3'], ['Clamped every', '25 cm']] },
-  { id: 'keel', no: 16, ch: 'body', plain: 'Hull', name: 'Monocoque', city: 'Västerås', land: 'Sweden', extra: 'Laid up in Barcelona', build: buildKeel, view: [54, 26, 1.08], at: [0, 1.0, -1.97], look: [.35, .3, 1.25], tag: 't',
+  { id: 'keel', no: 16, ch: 'body', plain: 'Hull', name: 'Monocoque', city: 'Västerås', land: 'Sweden', extra: 'Laid up in Barcelona', build: buildKeel, view: [54, 26, .93], at: [0, 1.0, -1.97], look: [.35, .3, 1.5], tag: 't',
     text: 'The skin carries the load. Seven rings and a few tubes keep its shape and give everything a place to bolt to.',
     facts: [['Mass', `${M.kg('keel')} kg`], ['Length', `${n(M.SHIP.length, 2)} m`], ['Width', `${n(M.SHIP.beam, 2)} m`]] },
 ];
