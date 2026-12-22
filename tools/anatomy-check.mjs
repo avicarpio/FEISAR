@@ -4,6 +4,7 @@ const rows = [
   ['dry mass', Object.keys(M.MASSES).reduce((s, k) => s + M.kg(k), 0), M.SHIP.dry, .5],
   ['centre of mass over centre of lift (m)', M.centreOfMass(), M.EMITTER_X.reduce((a, b) => a + b) / 4, .02],
   ['lift at the nominal hover (kN)', M.WEIGHT_KN, 12.376, .01], ['liftoff current (kA)', M.I_LIFTOFF, .842, .002],
+  ['breathing air (min)', M.airMin, M.cartridgeMin, .5], ['rim speed (m/s)', M.rimSpeed, 790, 3],
   ['top speed (km/h)', M.topSpeed(), 1632, 1], ['angular momentum (N·m·s)', M.gyroL, 2993, 2], ['spin-up (s)', M.gyroSpin, 12, .3],
   ['hover on the bank (s)', M.hoverAlone, 11.6, .1], ['height that halves the push (cm)', M.halveCm, 13.2, .1], ['airflow (kg/s)', M.airflow, 8.1, .05], ['jet power (MW)', M.jetMW, 374, 1], ['launch (g)', M.launchG, 6.3, .05],
 ];

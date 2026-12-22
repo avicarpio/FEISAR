@@ -328,7 +328,7 @@ function harness(a) {
   for (const [x, s] of [[.02, .15], [-.02, .15], [.036, .105], [-.036, .105], [0, .082]]) { const [p, n] = onBody(tor(x, s, .092), .0055); a.box(p, [.026, .0035, .026], { mat: 'steel', dir: bp.clone().sub(p), up: n, r: .001 }); }
   a.part('Suit connector', 'One twist joins air, cooling and radio.');
   const [cp, cn] = onBody(tor(.104, .262, .09), .001); a.lathe(cp, cn, [[0, 0], [0, .0215], [.004, .0215], [.006, .0175], [.014, .0175], [.016, .019], [.022, .019], [.024, .015], [.024, 0]], { mat: 'gun', seg: 24 }); a.boltRing(cp.clone().addScaledVector(cn, .004), cn, .0196, 6, .0018); const ce = cp.clone().addScaledVector(cn, .024);
-  a.part('Air hose', 'Cooled breathing air from the bottle under the seat, 60 litres a minute.');
+  a.part('Air hose', 'Cooled breathing air from the bottle under the seat, 16 litres a minute.');
   ribbed(a, [ce, ce.clone().addScaledVector(cn, .03).add(V(.012, -.012, .012)), V(.176, .575, .452), V(.215, .5, .43), V(.227, .41, .36), V(.235, .315, .22), V(.25, .29, .122)], .0112, { mat: 'slate' });
   a.part('Radio lead'); a.cable([cp.clone().addScaledVector(cn, .012).add(V(-.006, .017, 0)), tor(.098, .34, .14), tor(.106, .43, .1), HEAD.clone().add(V(.086, -.088, .03))], .0028, { mat: 'black', sides: 6 });
   a.part('Name patch'); const [np, nn] = onBody(tor(-.1, .285, .095), .002), nu = V(-1, 0, 0).addScaledVector(nn, nn.x).normalize(), nv = nn.clone().cross(nu).normalize(); a.box(np, [.052, .02, .003], { mat: 'blue', dir: nn, up: nv, r: .001 }); a.decal(np.clone().addScaledVector(nn, .0016), nu.dot(V(-1, 0, 0)) > 0 ? nu : nu.negate(), nv, .017, ['FEISAR'], { style: 'blue' });
@@ -413,7 +413,7 @@ function consoles(a) {
 }
 function lifeSupport(a) {
   const y = .268, z = .115, r = .062;
-  a.part('Air bottle', '4 litres at 300 bar: 74 minutes, as long as the fuel lasts.');
+  a.part('Air bottle', '4 litres at 300 bar: 75 minutes, as long as the fuel lasts.');
   a.lathe([-.2, y, z], [1, 0, 0], [[0, 0], [.004, .025], [.014, .042], [.032, .055], [.055, r], [.32, r], [.343, .055], [.361, .042], [.371, .026], [.374, .019], [.392, .019], [.392, 0]], { mat: 'white', seg: 30 }); a.lathe([-.128, y, z], [1, 0, 0], [[0, r], [.002, r + .0022], [.158, r + .0022], [.16, r]], { mat: 'carbon', seg: 30 }); for (const x of [.045, .062]) a.lathe([x, y, z], [1, 0, 0], [[0, r], [.001, r + .001], [.007, r + .001], [.008, r]], { mat: 'slate', seg: 30 });
   a.decal([-.045, y + .0645 * .5, z + .0645 * .866], [1, 0, 0], [0, .866, -.5], .03, ['AIR · 300 bar'], { style: 'plate' });
   a.part('Bottle cradle'); for (const x of [-.1, .02]) { a.torus([x, y, z], [1, 0, 0], r + .0045, .0032, { mat: 'steel', seg: 26, sides: 5 }); a.plate([x - .005, 0, 0], [0, 0, 1], [0, 1, 0], [[z - .075, FLOOR + T], [z + .075, FLOOR + T], [z + .062, FLOOR + T + .05], [z + .05, y - .032], [z, y - r - .003], [z - .05, y - .032], [z - .062, FLOOR + T + .05]], .01, { mat: 'gun' }); a.box([x, y + r + .006, z], [.018, .01, .02], { mat: 'gun' }); hex(a, [x, y + r + .011, z], [0, 1, 0], .004); }
@@ -429,7 +429,7 @@ function lifeSupport(a) {
 function wiring(a) {
   a.part('Data plug', 'The Armacall hears every switch through this one.');
   const plug = (x, mat) => { a.lathe([x, .2, ZF], [0, 0, 1], [[0, .03], [.006, .03], [.007, .029], [.007, .02]], { mat: 'steel', seg: 22 }); for (let i = 0; i < 6; i++) hex(a, [x + Math.cos(i * TAU / 6) * .0258, .2 + Math.sin(i * TAU / 6) * .0258, ZF + .007], [0, 0, 1], .0028, { mat: 'gun' }); a.lathe([x, .2, ZF + .006], [0, 0, 1], [[0, .0205], ...[.003, .010, .017].flatMap(q => [[q, .0205], [q + .001, .0232], [q + .004, .0232], [q + .005, .0205]]), [.027, .0205], [.029, .0185], [.029, 0]], { mat: 'gun', seg: 18 }); a.cyl([x, .2, ZF + .034], [x, .2, ZF + .062], .0155, { mat, seg: 20 }); a.cyl([x, .2, ZF + .06], [x, .2, ZF + .077], .011, { mat: 'rubber', seg: 16 }); a.cyl([x, .2, ZF - .022], [x, .2, ZF - .046], .019, { mat: 'gun', seg: 20 }); };
-  plug(-.12, 'white'); a.part('Power plug', '270 volts for screens, lamps and air pumps.'); plug(.12, 'yellow');
+  plug(-.12, 'white'); a.part('Power plug', '270 volts for screens, lamps and air pumps, made from the main 900 in the breaker box.'); plug(.12, 'yellow');
   a.part('Data loom', 'Screens, switches, pedals and yoke, all on glass fibre.');
   const wx = (y, z) => -(wallX(y, z, 1) - .018); a.loom([[-.12, .2, ZF - .046], [-.13, .2, 1.4], [-.2, .2, 1.33], [-.25, .23, 1.26], [wx(.34, 1.2), .34, 1.2], [wx(.52, 1.15), .52, 1.15], [wx(.66, 1.09), .66, 1.09], [-.2, .74, 1.06], [-.12, .81, 1.09], [-.07, .826, 1.085]], 3, .0052, { mats: ['white', 'white', 'grey'], tie: .24, tieMat: 'black', fx: 6 }); a.cyl([-.075, .826, 1.086], [-.055, .828, 1.075], .014, { mat: 'gun', seg: 16 });
   a.cable([[wx(.34, 1.2), .33, 1.2], [-.27, .27, 1.12], [-.262, .22, 1.0], [-.262, .21, .88], [-.27, .3, .85], [-.285, .43, .84]], .0055, { mat: 'white', fx: 6 });

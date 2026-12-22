@@ -15,16 +15,33 @@ export const KIND = {
   bus: { name: 'Main power bus', note: '900 volts from the exhaust electrodes to the bank and the coils.', mat: 'yellow', fx: 2, bend: .045, every: .25 },
   aux: { name: 'Auxiliary power', note: 'Feeds the computer, the cell, the shield and the guns through one breaker each.', mat: 'yellow', fx: 2, bend: .035, every: .25 },
   cold: { name: 'Cold lines', note: 'Helium at 40 K, out to the coils and back, inside vacuum jackets.', mat: 'cyan', fx: 5, bend: .05, every: .25, end: 'steel' },
-  hot: { name: 'Hot loop', note: 'Carries the heat of the engine to the radiators in the pods.', mat: 'steel', fx: 0, bend: .05, every: .25, end: 'copper' },
+  hot: { name: 'Hot loop', note: 'Carries the heat of the engine to the radiators in the wings.', mat: 'orange', fx: 2, bend: .05, every: .25, end: 'steel' },
   data: { name: 'Data trunk', note: 'Glass fibre. Every order travels on two of the three trunks.', mat: 'white', fx: 6, bend: .03, every: .2 },
 };
 
+/** what each run is for: the name comes from tools/anatomy-route.js */
+const NOTES = {
+  'Generator to bank, plus': '12 megawatts, tapped straight from the exhaust.', 'Generator to bank, minus': 'The way back. It runs beside the plus cable, so their fields cancel.',
+  'Bank to inverters, plus': '900 volts forward to the four inverters behind the nose.', 'Bank to inverters, minus': 'The other half of the same circuit, on the far side of the keel.',
+  'Inverter 3 to port wing coil': 'Shaped current for the round coil in the port wing.', 'Inverter 4 to starboard wing coil': 'Shaped current for the round coil in the starboard wing.',
+  'Cold out, keel coils': 'Helium at 40 K, on its way to the twelve coils in the keel.', 'Keel coils to bank plates': 'Still cold enough to cool the capacitor cells on the way home.', 'Cold return, bank': 'Two degrees warmer, back to the cold plant.',
+  'Cold out, port wing coil': 'Helium at 40 K, out to the port wing.', 'Port wing coil to starboard wing coil': 'The same helium crosses the hull and cools the other wing coil.', 'Cold return, starboard wing coil': 'Back to the cold plant to be chilled again.',
+  'Engine to hot-loop pump': 'Coolant at 620 K, straight from the chamber.', 'Pump to port radiator': 'First half of the heat goes out in the port wing.', 'Port radiator to starboard radiator': 'The second half goes out on the other side.', 'Starboard radiator to engine': 'Cooled to 480 K, back to the chamber.',
+  'Breaker box feed': 'Everything that is not a coil lives on this one cable.', 'Armacall supply': 'Power for the three flight computers.', 'Cell supply': '270 volts for the cockpit: screens, lamps, air pump.', 'Sensor supply': 'Power for the laser eye in the nose.', 'Trim coil supply': 'Power for the small coil in the nose.',
+  'Port gun supply': 'Charges the port pulse cannon, eight times a second.', 'Starboard gun supply': 'Charges the starboard pulse cannon, eight times a second.', 'Shield supply': 'Refills the shield after a hit, in two seconds.', 'Intake supply': 'Fires the spark that makes the air conduct.', 'Compressor supply': 'Drives the five magnetic stages.', 'Tru-Fly supply': 'Spins the wheel up and holds its speed.', 'Cold plant supply': 'Runs the coolers and both pumps.',
+  'Port tip coil supply': 'Power for the trim coil in the port wingtip.', 'Starboard tip coil supply': 'Power for the trim coil in the starboard wingtip.', 'Port brake supply': 'Power for the two rams that throw the port brake open.', 'Starboard brake supply': 'Power for the two rams that throw the starboard brake open.',
+  'Trunk A': 'Glass fibre. Every order travels on two of the three trunks.', 'Trunk B': 'Glass fibre. Every order travels on two of the three trunks.', 'Trunk C': 'Glass fibre. Every order travels on two of the three trunks.',
+  'Sensor data': 'The shape of the track ahead, 4,000 times a second.', 'Trim data': 'Tells the nose coil how hard to push.', 'Coil control': 'Tells the inverters how much current each coil gets.', 'Cell data': 'Stick, pedals and screens.',
+  'Tru-Fly data': 'Tilt and speed of the wheel.', 'Shield data': 'Warns the shield that a hit is coming.', 'Starboard gun data': 'Fire orders for the starboard cannon.', 'Port gun data': 'Fire orders for the port cannon.', 'Intake data': 'Sets the intake lips and the spark.', 'Syrus data': 'Throttle, and the temperature of the chamber.',
+  'Port jet valve': 'Opens the port steering jet.', 'Starboard jet valve': 'Opens the starboard steering jet.', 'Port brake data': 'How far the port brake must open.', 'Starboard brake data': 'How far the starboard brake must open.',
+};
+
 export function buildHarness(a) {
-  junction(a, PDU, 'Breaker box', 'One breaker per system: a short circuit loses one consumer, never the craft.', 'yellow', ['BREMEN · 900 V DC', 'SICHERUNGEN 1–12']);
+  junction(a, PDU, 'Breaker box', 'One breaker for each system, so a short circuit loses one of them and never the craft. Also makes 270 volts for the cockpit.', 'yellow', ['BREMEN · 900 V DC', 'SICHERUNGEN 1–12']);
   junction(a, HUB, 'Data hub', 'Splits the three trunks of the flight computer to everything behind the seat.', 'blue', ['BREMEN · ARMACALL BUS', 'A · B · C']);
   for (const [kind, K] of Object.entries(KIND)) {
     const set = LINES.filter(l => l[1] === kind); if (!set.length) continue;
-    for (const [name, , r, pts] of set) { a.part(name, K.note); run(a, pts, r, K); }
+    for (const [name, , r, pts] of set) { a.part(name, NOTES[name] || K.note); run(a, pts, r, K); }
   }
 }
 

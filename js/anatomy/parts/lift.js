@@ -91,7 +91,7 @@ function keelEmitters(a) {
 
   // windings: five turns across, three deep; the inner layers are potted and cannot be seen
   const wind = turns(5, 3, .0046);
-  for (const { b, z, n } of mods) { a.part(`Keel coil ${n} of 12`, 'Copper racetrack, 2.4 kA. The current runs round it 189 times a second.'); track(a, [0, b + .0085, z], A0, RO, wind, { mat: 'copper', fx: 1 }); }
+  for (const { b, z, n } of mods) { a.part(`Keel coil ${n} of 12`, 'Superconducting tape in a copper jacket. Below 40 K it carries 2.4 kA with no loss.'); track(a, [0, b + .0085, z], A0, RO, wind, { mat: 'copper', fx: 1 }); }
 
   a.part('Iron yokes', 'Laminated iron turns the field downwards, towards the magnets in the track.');
   for (const { b, z } of mods) {
@@ -151,7 +151,7 @@ function keelEmitters(a) {
 
   // power: a supply bar along port, the return bar along starboard, a second feeder for the aft emitter
   const runs = [[2.548, .802], [.77, -.768]];
-  a.part('Supply bar', 'Laminated copper in yellow insulation. 2.4 kA from the inverters to every coil.');
+  a.part('Supply bar', 'Laminated copper in yellow insulation, one layer for each inverter. Carries 2.4 kA to every coil.');
   for (const [z0, z1] of runs) lam(a, [BUS, BUSY, z0], [BUS, BUSY, z1], .019, .0105);
   lam(a, [CH + .026, BUSY, 1.69], [CH + .026, BUSY, .73], .017, .0105);
   lam(a, [.24, .1215, 1.735], [CH + .018, .1215, 1.735], .024, .005); bar(a, [CH + .018, .1215, .742], [BUS + .009, .1215, .742], .02, .004, { fx: 2 });
@@ -172,7 +172,7 @@ function keelEmitters(a) {
   }
 
   HEADS.forEach((z, i) => {
-    a.part(`Feed head ${i + 1}`, i ? 'Main power from the bank for the aft emitter.' : 'Main power from the bank for the forward emitter.');
+    a.part(i ? 'Starboard wing feed' : 'Port wing feed', i ? 'Shaped current from inverter 4 leaves here for the starboard wing coil.' : 'Shaped current from inverter 3 leaves here for the port wing coil.');
     const x0 = .222, x1 = .324, y0 = .088, y1 = .1225;
     for (const q of [-.032, .032]) { bar(a, [CH + .004, .0925, z + q], [x0 + .01, .0925, z + q], .012, .009, { mat: 'titan' }); }
     a.plate([0, y0, z], [0, 0, 1], [1, 0, 0], [[-.05, x0], [.05, x0], [.05, x1], [-.026, x1], [-.05, x1 - .03]], y1 - y0, { mat: 'dark', ch: .0025 });
@@ -180,7 +180,7 @@ function keelEmitters(a) {
     for (const [px, pz] of [[x0 + .013, -.037], [x0 + .013, .037], [x1 - .013, .037], [x1 - .013, -.018], [x1 - .038, -.037], [x0 + .013, 0], [x1 - .013, .01]]) hex(a, [px, y1 + .003, z + pz], UP, .0036, .0026, 'gun');
     for (const q of [-.0205, .0205]) { a.lathe([x1, .1045, z + .012 + q * .72], [1, 0, 0], [[-.002, .0098], [.004, .0098], [.0045, .008], [.0085, .008], [.0085, 0]], { mat: 'yellow', seg: 14 }); hex(a, [x1 + .0085, .1045, z + .012 + q * .72], [1, 0, 0], .0048, .0035, 'brass'); }
     const d = V(.6, .12, -.79).normalize(), p = V(x1 - .016, .1055, z - .038), tip = gland(a, p, d, .0145, .05); port(`keelFeed${i + 1}`, tip, d);
-    a.decal([(x0 + x1) / 2 - .008, y1 + .0032, z + .002], AFT, [-1, 0, 0], .03, [`KEEL ${i + 1}`, '900 V DC'], { style: 'warn' });
+    a.decal([(x0 + x1) / 2 - .008, y1 + .0032, z + .002], AFT, [-1, 0, 0], .03, [i ? 'WING · STBD' : 'WING · PORT', '600 V · 2.4 kA'], { style: 'warn' });
   });
 
   a.part('Field probes', 'Measure each coil 4,000 times a second for the flight computer.');
@@ -246,6 +246,9 @@ function inverters(a) {
   lam(a, [.006, .1455, 2.545], [.272, .1455, 2.545], .022, .009, { up: FWD });
   a.box([.283, .1455, 2.547], [.034, .036, .022], { mat: 'dark', r: .003 }); for (const x of [-.06, .1, .235]) a.box([x < 0 ? .03 : x, .1455, 2.5535], [.016, .03, .009], { mat: 'ceramic', r: .001 });
   { const d = V(.12, .02, -1).normalize(), tip = gland(a, [.284, .1455, 2.536], d, .0135, .046); port('invIn', tip, d); }
+  // the minus side comes in from starboard
+  lam(a, [-.006, .1455, 2.545], [-.272, .1455, 2.545], .022, .009, { up: FWD }); a.box([-.283, .1455, 2.547], [.034, .036, .022], { mat: 'dark', r: .003 }); for (const x of [-.1, -.235]) a.box([x, .1455, 2.5535], [.016, .03, .009], { mat: 'ceramic', r: .001 });
+  { const d = V(-.12, .02, -1).normalize(), tip = gland(a, [-.284, .1455, 2.536], d, .0135, .046); port('invIn2', tip, d); }
   a.part('Output terminals', 'Here the shaped current leaves for the coils.');
   for (const s of SIDES) { a.box([s * BUS, BUSY, 2.5505], [.046, .026, .014], { mat: 'ceramic', r: .002 }); a.box([s * BUS, .1212, 2.536], [.024, .004, .018], { mat: 'brass', r: .0008 }); hex(a, [s * BUS, .1232, 2.536], UP, .0055, .004); }
   for (const s of SIDES) { for (const y of [.092, .122]) { bar(a, [s * .2905, y, 2.683], [s * .2905, y, 2.735], .006, .016, { fx: 2 }); for (const z of [2.689, 2.729]) hex(a, [s * .2935, y, z], [s, 0, 0], .005, .004); } }
@@ -269,7 +272,7 @@ function podEmitter(a, s, env) {
   L([[.007, .2765], [0, .2765], [0, .3], [.004, .305], [.017, .305], [.021, .301], [.021, .287], [.026, .284], [.026, .272], [.022, .269], [.018, .269]], { mat: 'grey', seg: 60 }); a.torus(C.clone().addScaledVector(n, .0215), n, .294, .0036, { mat: 'rubber', seg: 52, sides: 5 });
   for (let i = 0; i < 24; i++) { const q = i / 24 * TAU; hex(a, at(.2778, q, .026), n, .0045, .0035); }
   a.part(`${side} coil former`); L([[.013, .1], [.013, .268], [.017, .268], [.02, .265], [.02, .118]], { mat: 'dark', seg: 48 });
-  a.part(`${side} pod coil`, 'Two copper spirals back to back, 2.4 kA. The tilt pushes the craft back to centre.');
+  a.part(`${side} pod coil`, 'Two spirals of superconducting tape in copper, 2.4 kA. The tilt pushes the craft back to centre.');
   for (const [h, dn] of [[.0262, 0], [.0125, 1]]) {        // half-round wire: the other half is potted in the former
     const N = Math.round(7 * (20 + 22 * a.q)), K = 4, p = [], pos = [], nor = [], idx = [], co = []; let l = 0; for (let i = 0; i <= N; i++) { const t = i / N; p.push(at(.2565 - t * .128, t * 7 * TAU + .4, h)); }
     p.forEach((c, i) => { if (i) l += c.distanceTo(p[i - 1]); const u = p[Math.min(N, i + 1)].clone().sub(p[Math.max(0, i - 1)]).cross(n).normalize(); for (let k = 0; k <= K; k++) { const w = (k / K * 200 - 10 + dn * 180) * PI / 180, d = u.clone().multiplyScalar(Math.cos(w)).addScaledVector(n, Math.sin(w)); pos.push(c.x + d.x * .0078, c.y + d.y * .0078, c.z + d.z * .0078); nor.push(d.x, d.y, d.z); co.push(l); if (i && k) { const B = i * (K + 1) + k, A = B - K - 1; idx.push(A - 1, B - 1, A, A, B - 1, B); } } });
@@ -304,13 +307,34 @@ function podEmitter(a, s, env) {
     a.decal([x + s * .0312, y + .021, z], [0, 0, -s], UP, .018, ['600 V'], { style: 'warn' }); }
   a.part(`${side} pod coolant`, 'One helium line in, one out, side by side in the same sleeve.');
   { const q = -.4, p0 = at(.395, q, 0), y = floorPod(Math.abs(p0.x), p0.z), b = V(p0.x, y + .024, p0.z); a.torus(C.clone().addScaledVector(n, .049), n, .103, .0048, { mat: 'cyan', seg: 40, sides: 7, fx: 5 });
-    for (const w of [-.055, .055]) a.pipe([at(.103, q + w * 2.2, .049), at(.33, q + w * .6, .049), b.clone().add(V(-s * .012, 0, w * .13))], .0046, { mat: 'cyan', sides: 8, bend: .025, fx: 5 });
+    for (const w of [-.055, .055]) a.pipe([at(.103, q + w * 2.2, .049), at(.33, q + w * .6, .049), b.clone().add(V(-s * .012, 0, w * .3))], .0046, { mat: 'cyan', sides: 8, bend: .025, fx: 5 });
     a.box(at(.2775, q, .04), [.036, .014, .014], { mat: 'gun', dir: at(1, q, 0).sub(C), up: n, r: .002 });
-    a.box([b.x - s * .012, y + .017, b.z], [.03, .034, .04], { mat: 'gun', r: .003 }); a.box([b.x - s * .012, y + .003, b.z], [.044, .006, .056], { mat: 'gun', r: .001 });
-    const d = V(-s, .12, .2).normalize(), c = V(b.x - s * .025, y + .022, b.z); a.lathe(c, d, [[0, .0115], [.01, .0115], [.01, .009], [.014, .009], [.014, .0125], [.03, .0125], [.034, .009], [.034, .004]], { mat: 'steel', seg: 14 }); port(s > 0 ? 'coldPodP' : 'coldPodS', c.clone().addScaledVector(d, .034), d); }
+    a.box([b.x - s * .012, y + .017, b.z], [.03, .034, .068], { mat: 'gun', r: .003 }); a.box([b.x - s * .012, y + .003, b.z], [.044, .006, .084], { mat: 'gun', r: .001 });
+    for (const w of [1, -1]) { const d = V(-s, .12, .2 * w).normalize(), c = V(b.x - s * .025, y + .022, b.z + w * .0165); a.lathe(c, d, [[0, .0115], [.01, .0115], [.01, .009], [.014, .009], [.014, .0125], [.03, .0125], [.034, .009], [.034, .004]], { mat: 'steel', seg: 14 }); port((s > 0 ? 'coldPodP' : 'coldPodS') + (w > 0 ? '' : 'out'), c.clone().addScaledVector(d, .034), d); } }
   a.decal(at(0, 0, .0848), f.clone().negate(), s > 0 ? e.clone().negate() : e, .017, ['DELFT'], { style: 'white' });
 }
-export function buildEmitters(a, { env } = {}) { keelEmitters(a); inverters(a); for (const s of SIDES) podEmitter(a, s, env); }
+/** white frames round the windows in the belly, outside the skin: they clamp the edge of the pan and carry the warnings */
+function windowFrames(a, env) {
+  const skin = (x, z) => env ? Math.min(env.span(x, .06, z)[0], .02) : -.018, DOWN = [0, -1, 0], W = .034, XW = .2995;
+  a.part('Belly window frame', 'Clamps the carbon pan round the opening. The coils push the craft up through it.');
+  for (const K of [[2.342, .81], [.762, -.77]]) {
+    const n = 6, zs = Array.from({ length: n + 1 }, (_, i) => K[0] + (K[1] - K[0]) * i / n);
+    for (const s of SIDES) for (let i = 0; i < n; i++) {
+      const [z0, z1] = [zs[i], zs[i + 1]], p = z => [s * XW, skin(XW, z) - .003, z]; bar(a, p(z0 + (i ? 0 : .034)), p(z1 - (i < n - 1 ? 0 : .034)), W, .010, { mat: 'white' });
+      bar(a, [s * .2825, (skin(.28, z0) + .010) / 2, z0], [s * .2825, (skin(.28, z1) + .010) / 2, z1], .004, .034, { mat: 'slate' });
+      for (const f of [.25, .75]) { const z = z0 + (z1 - z0) * f; hex(a, [s * (XW + .004), skin(XW, z) - .008, z], DOWN, .0056, .0035, 'gun'); }
+    }
+    for (const [z, d] of [[K[0], 1], [K[1], -1]]) { const y = skin(0, z), zc = z + d * .017; if (!(z < 1 && z > .7) || d > 0) bar(a, [-XW - W / 2, y - .003, zc], [XW + W / 2, y - .003, zc], W, .010, { mat: 'white' }); bar(a, [-.2835, (y + .010) / 2, z], [.2835, (y + .010) / 2, z], .004, .034, { mat: 'slate' }); for (let i = 0; i < 8; i++) hex(a, [-.245 + i * .07, y - .008, zc], DOWN, .0056, .0035, 'gun'); }
+  }
+  for (const [z, t] of [[2.359, 'STRONG FIELD · STAND CLEAR'], [-.787, 'STRONG FIELD · STAND CLEAR']]) a.decal([0, skin(0, z) - .0084, z], [-1, 0, 0], [0, 0, 1], .02, [t], { style: 'warn' });
+  for (const s of SIDES) {
+    const C = V(s * 1.075, s > 0 ? -.0857 : -.1047, -1.615), n = V(s * .437, 1, .044).normalize(), f = V(0, 0, 1).addScaledVector(n, -n.z).normalize(), e = V(1, 0, 0).addScaledVector(n, -n.x).normalize(), dn = n.clone().negate();
+    a.part(`${s > 0 ? 'Port' : 'Starboard'} pod window frame`, 'Round frame under the wingtip. The coil behind it leans outwards, which brings the craft back to the middle.');
+    a.lathe(C, n, [[.002, .264], [-.031, .264], [-.033, .266], [-.033, .294], [-.029, .299], [-.018, .299]], { mat: 'white', seg: 64, up: f });
+    for (let i = 0; i < 20; i++) { const q = i / 20 * TAU; hex(a, C.clone().addScaledVector(e, Math.cos(q) * .281).addScaledVector(f, Math.sin(q) * .281).addScaledVector(n, -.033), dn, .0052, .0035, 'gun'); }
+  }
+}
+export function buildEmitters(a, { env } = {}) { keelEmitters(a); windowFrames(a, env); inverters(a); for (const s of SIDES) podEmitter(a, s, env); }
 
 /* ============================================================
    08 — field capacitor bank: four graphene cells, two each side of the gyro, under the intake ducts
@@ -402,8 +426,8 @@ export function buildBank(a) {
     lam(a, P(XM, .124, ZA + L + .021), P(XM, .262, ZA + L + .021), .046, .009, { up: FWD }); for (const y of [.134, .166, .246]) for (const e of [-1, 1]) hex(a, P(XM + e * .013, y, ZA + L + .0255), FWD, .0062, .0045);
     // aft: the two cells share the charge from the engine
     lam(a, P(XI - .022, CY, ZA - .021), P(XO + .022, CY, ZA - .021), .03, .009, { up: FWD });
-    a.part(`${n} aft terminals`, 'Charge comes in from the engine here and leaves for the pod emitter.');
-    for (const [x, name] of [[XI, s > 0 ? 'bankChargeP' : 'bankChargeS'], [XO, s > 0 ? 'bankToPodP' : 'bankToPodS']]) { a.lathe(P(x, CY, ZA - .025), AFT, [[0, .022], [.004, .022], [.004, 0]], { mat: 'gun', seg: 6 }); const tip = gland(a, P(x, CY, ZA - .028), AFT, .0145, .042); port(name, tip, AFT); }
+    a.part(`${n} aft terminals`, 'Charge comes in from the engine here. The red caps are the charging posts: in the pits they fill the bank in ninety seconds.');
+    for (const [x, name] of [[XI, s > 0 ? 'bankChargeP' : 'bankChargeS'], [XO, null]]) { a.lathe(P(x, CY, ZA - .025), AFT, [[0, .022], [.004, .022], [.004, 0]], { mat: 'gun', seg: 6 }); if (name) { const tip = gland(a, P(x, CY, ZA - .028), AFT, .0145, .042); port(name, tip, AFT); } else { a.lathe(P(x, CY, ZA - .029), AFT, [[0, .0185], [.004, .0185], [.004, .0165], [.026, .0165], [.03, .0135], [.03, 0]], { mat: 'red', seg: 24 }); a.fins(P(x, CY, ZA - .046), [.004, .036, .014], 1, [0, 0, 0], { mat: 'red' }); } }
     for (const x of [XM - .03, XM + .03]) hex(a, P(x, CY, ZA - .0255), AFT, .0062, .0045);
 
     a.part(`${n} contactor`, 'The switch that joins the cells to the craft. It opens in one millisecond.');
@@ -417,7 +441,7 @@ export function buildBank(a) {
     a.decal([s * XM - .012, by + .0212, zc], AFT, [-1, 0, 0], .021, ['BRUSSEL', 'SCHÜTZ · CONTACTEUR'], { style: 'blue' });
 
     // terminal board: everything that leaves forwards
-    a.part(`${n} terminal board`, s > 0 ? 'Two cables forward to the keel emitters, one up to gyro, shield and guns.' : 'Ties the starboard pair to the port pair.');
+    a.part(`${n} terminal board`, s > 0 ? 'Two cables forward to the inverters, one to the breaker box.' : 'Ties the starboard pair to the port pair.');
     const xt = .386, zt = -.371, top = s > 0 ? .244 : .2; a.box(P(xt, (.049 + top) / 2, zt), [.074, top - .049, .007], { mat: 'dark', r: .0015 }); a.box(P(xt, .055, zt - .013), [.074, .012, .02], { mat: 'gun', r: .001 }); for (const e of [-1, 1]) { hex(a, P(xt + e * .025, .061, zt - .013), UP, .0055, .0045); hex(a, P(xt + e * .03, .062, zt + .0035), FWD, .0048, .0035); hex(a, P(xt + e * .03, top - .008, zt + .0035), FWD, .0048, .0035); }
     lam(a, P(XM - .02, by - .002, ZA + L + .0335), P(xt - .012, by - .002, ZA + L + .0335), .022, .008, { up: FWD }); lam(a, P(xt, by + .009, ZA + L + .0395), P(xt, .1, ZA + L + .0395), .024, .006, { up: FWD });
     a.box(P(XM - .014, by - .002, ZA + L + .0245), [.022, .022, .016], { mat: 'yellow', r: .001 }); hex(a, P(XM - .014, by - .002, ZA + L + .0375), FWD, .0062, .0045); hex(a, P(xt, by - .002, ZA + L + .0425), FWD, .0068, .005);

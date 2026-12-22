@@ -176,6 +176,8 @@ const PO = [.665, .645, 0], PE = unit([.27, -.33, 0]), PN = [-PE[1], PE[0], 0];
 const B = (p, q, z) => { const v = add(add(PO, PE, p), PN, -q); return [v[0], v[1], z]; };
 function brake(a, G, sd, S) {
   const M = p => mir(p, sd), port = sd > 0, IN = PN.map(v => -v), Q = .106, u = M(PE), z0 = -.845, z1 = -1.575, p0 = -.172, p1 = .188;
+  // the whole well is bolted to the skin: on port it leaves with the flank
+  const well = () => {
   // the tray: floor, rim, cross ribs. On port the floor is cut out so the duct below stays in sight
   a.part(`${S} brake · well tray`, port ? 'Floor of the brake well, cut away here to show the duct below.' : 'Floor of the brake well. Everything the brake pushes on ends here.');
   const cz = [-1.005, -1.17, -1.335], bays = [z0, ...cz, z1], rect = (za, zb, m, r) => { const w = p1 - p0 - 2 * m, h = za - zb - 2 * m; return Asm.rect(w, h, r).map(([x, y]) => [x + (p0 + p1) / 2, y - (za + zb) / 2]); };
@@ -225,6 +227,8 @@ function brake(a, G, sd, S) {
   // legs from the tray to the root girder
   a.part(`${S} brake · tray struts`, 'Send the brake load down to the root girder: 1.7 g at 600 km/h.');
   for (const [z, y] of [[-.99, -1.03], [-1.335, -1.32], [-1.56, -1.60]]) { const p = B(p1 + .006, Q - .010, z), q = [XR - .006, yU(G, y) + .017, y]; strut(a, sd, p, q, .0085); a.box(M(add(q, UP, -.012)), [.022, .012, .026], { mat: 'gun' }); }
+  };
+  port ? a.aboard('sideR', well) : well();
 
   // brake controller, bolted to the girder's upper rail
   const c = [.768, .278, -1.125]; a.part(`${S} brake · controller`, 'Two motors, one brain: both rams always move the same distance.');
@@ -234,7 +238,10 @@ function brake(a, G, sd, S) {
   const pw = [c[0] + .016, c[1] + .006, c[2] + .075], da = [c[0] - .020, c[1] + .006, c[2] + .075]; plug(a, M(pw), FWD, .0105, 'yellow'); plug(a, M(da), FWD, .0095, 'white');
   PORTS[port ? 'brakeDataP' : 'brakeDataS'] = [M(add(da, FWD, .019)), FWD]; PORTS[port ? 'brakePowerP' : 'brakePowerS'] = [M(add(pw, FWD, .021)), FWD];
   a.part(`${S} brake · motor leads`, 'Power and position for each ram.');
+  const leads = () => {
   for (const [i, p] of [[0, -.098], [1, .114]]) { const s = B(p + .0175, .078, -.930), f = [c[0] - .030 + i * .05, c[1] + .026, c[2] + .062]; a.pipe([f, [f[0], f[1] + .035, f[2]], B(p1 - .012, Q + .022 - i * .004, -1.02 + i * .02), B(p1 - .012, Q - .020, -.962 + i * .02), B(p + .034, Q - .016, -.940), s].map(M), .0040, { mat: 'yellow', fx: 2, bend: .012, sides: 8 }); a.cyl(M(s), M(add(s, PE, .010)), .0062, { mat: 'gun', seg: 6 }); }
+  };
+  port ? a.aboard('sideR', leads) : leads(); if (port) for (const i of [0, 1]) a.cyl(M([c[0] - .030 + i * .05, c[1] + .026, c[2] + .062]), M([c[0] - .030 + i * .05, c[1] + .040, c[2] + .062]), .0062, { mat: 'gun', seg: 6 });
 }
 
 /* ---------------- radiators ---------------- */
@@ -249,7 +256,7 @@ function radiator(a, G, sd, S) {
   for (const z of [za, zb]) { bar(a, sd, [K(.012, 0, z), K(W - .010, 0, z)], N, .008, .034, { mat: 'gun' }); heads(a, sd, span(.05, W - .05, 4).map(e => [K(e, .017, z), N]), .0036, .0025, 'steel'); }
   // header tanks
   a.part(`${S} radiator · header tanks`, 'Coolant arrives hot at the root, crosses to the tip, comes back cool.');
-  const tank = (e, r) => { const o = K(e, 0, za + .012), L = za - zb + .024; a.lathe(M(o), AFT, [[0, 0], [.001, r * .55], [.005, r * .86], [.012, r], [L - .012, r], [L - .005, r * .86], [L - .001, r * .55], [L, 0]], { mat: 'cyan', seg: 24 }); for (const s of [.05, L / 2, L - .05]) a.lathe(M(add(o, AFT, s - .006)), AFT, [[0, r], [0, r + .0028], [.012, r + .0028], [.012, r], [0, r]], { mat: 'steel', seg: 24 }); a.box(M(K(e + (e < .1 ? r + .004 : -r - .004), 0, zm)), [.010, .022, za - zb - .012], { mat: 'cyan', dir: FWD, up: M(N) }); };
+  const tank = (e, r) => { const o = K(e, 0, za + .012), L = za - zb + .024; a.lathe(M(o), AFT, [[0, 0], [.001, r * .55], [.005, r * .86], [.012, r], [L - .012, r], [L - .005, r * .86], [L - .001, r * .55], [L, 0]], { mat: 'orange', seg: 24 }); for (const s of [.05, L / 2, L - .05]) a.lathe(M(add(o, AFT, s - .006)), AFT, [[0, r], [0, r + .0028], [.012, r + .0028], [.012, r], [0, r]], { mat: 'steel', seg: 24 }); a.box(M(K(e + (e < .1 ? r + .004 : -r - .004), 0, zm)), [.010, .022, za - zb - .012], { mat: 'orange', dir: FWD, up: M(N) }); };
   tank(0, .0190); tank(W, .0150);
   const cap = K(0, .019, zm - .10); a.cyl(M(add(cap, N, -.004)), M(add(cap, N, .004)), .0080, { mat: 'steel', seg: 14 }); a.cyl(M(add(cap, N, .004)), M(add(cap, N, .009)), .0100, { mat: 'gun', seg: 8 });
   // mounts to the ribs in front and behind
@@ -258,8 +265,8 @@ function radiator(a, G, sd, S) {
   // pipes through rib three to the two couplings
   a.part(`${S} radiator · pipes`, 'In at the top, out at the bottom, both through the rib in grommets.');
   const zp = RIBS[2] + .078, pi = [.940, Math.min(G.top(.940, zp), G.top(.940, za)) - .024, zp], po = [.940, pi[1] - .036, zp], R = .0092, hi = K(0, 0, za + .010), ho = K(W, 0, za + .010);
-  a.pipe([pi, [pi[0], pi[1], za + .034], [hi[0], hi[1] + .014, za + .034], hi].map(M), R, { mat: 'cyan', fx: 5, bend: .012 });
-  const zr = za + .024, yr = x => (G.top(x, zr) + G.bot(x, zr)) / 2; a.pipe([po, [po[0] + .006, po[1], za + .046], [1.02, yr(1.02) + .004, za + .042], [1.15, yr(1.15), za + .032], [ho[0] - .004, ho[1], za + .024], ho].map(M), R * .86, { mat: 'cyan', fx: 5, bend: .014 });
+  a.pipe([pi, [pi[0], pi[1], za + .034], [hi[0], hi[1] + .014, za + .034], hi].map(M), R, { mat: 'orange', fx: 2, bend: .012 });
+  const zr = za + .024, yr = x => (G.top(x, zr) + G.bot(x, zr)) / 2; a.pipe([po, [po[0] + .006, po[1], za + .046], [1.02, yr(1.02) + .004, za + .042], [1.15, yr(1.15), za + .032], [ho[0] - .004, ho[1], za + .024], ho].map(M), R * .86, { mat: 'orange', fx: 2, bend: .014 });
   for (const [p, n] of [[pi, 'in'], [po, 'out']]) { a.lathe(M([p[0], p[1], RIBS[2] - .009]), FWD, [[0, R], [0, R + .0065], [.018, R + .0065], [.018, R], [0, R]], { mat: 'rubber', seg: 18 }); a.cyl(M(add(p, FWD, -.030)), M(add(p, FWD, -.018)), .0142, { mat: 'steel', seg: 6 }); a.cyl(M(add(p, FWD, -.018)), M(p), .0128, { mat: 'steel', seg: 20 }); a.cyl(M(add(p, FWD, -.012)), M(add(p, FWD, -.007)), .0146, { mat: 'gun', seg: 20 }); PORTS[`rad${sd > 0 ? 'P' : 'S'}_${n}`] = [M(p), FWD]; }
   // cooling air: a flat box under the core, fed from the bypass duct through the girder
   a.part(`${S} radiator · air inlet`, 'Bypass air from the plenum is blown up through the fins.');

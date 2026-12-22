@@ -3,6 +3,8 @@ const section = document.getElementById('anatomy');
 let active = false, loading = null;
 const world = () => new Promise((ok, no) => { if (document.body.classList.contains('no-webgl')) return no(new Error('no WebGL')); if (window.FEISAR_WORLD) return ok(window.FEISAR_WORLD); addEventListener('feisar:model-ready', () => window.FEISAR_WORLD ? ok(window.FEISAR_WORLD) : no(new Error('craft model missing')), { once: true }); });
 const load = () => loading ??= world().catch(e => { console.warn('anatomy:', e.message); return null; }).then(async w => { const { Anatomy } = await import('./index.js'), a = window.FEISAR_ANATOMY = new Anatomy(section, w); return w ? a : a.flatten(); }).catch(e => { console.warn('anatomy:', e.message); section.classList.add('no-3d'); });
-section.addEventListener('scene:enter', () => { active = true; load().then(a => { if (active) a?.enter(); }); });
+const enter = below => { active = true; load().then(a => { if (active) a?.enter(below); }); }, order = [...document.querySelectorAll('.scene')];
+section.addEventListener('scene:enter', e => enter((e.detail?.from ?? -1) > order.indexOf(section)));
+if (section.classList.contains('is-active')) enter(false);      // the page opened on this scene before this file had loaded
 section.addEventListener('scene:leave', () => { active = false; window.FEISAR_ANATOMY?.leave(); });
 for (const id of ['unity', 'fleet', 'spec', 'statement', 'heritage']) document.getElementById(id)?.addEventListener('scene:enter', () => setTimeout(() => load().then(a => a?.prepare()), 1400));

@@ -355,7 +355,7 @@ export function buildShield(a) {
   for (const [p, q] of [[0, 1], [1, 2]]) strap(TZ[p] - TR - .002, TZ[q] + TR + .002, .966, .966); strap(TZ[2] - TR - .002, -1.735, .966, .9715, 1, 0); strap(-1.042, TZ[0] + TR + .002, .967, .967, 0, 1);
 
   /* pulse transformer: laminated core, two windings, four bushings */
-  a.part('Pulse transformer', 'Steps 600 V up to 90 kV for a fifth of a second.');
+  a.part('Pulse transformer', 'Steps 900 V up to 90 kV for a fifth of a second.');
   const PZ = -1.752, PY = .895;
   for (const s of [-1, 1]) {
     const cx = s * .052; for (let i = 0; i < 5; i++) { const x = cx + (i - 2) * .0092, m = i % 2 ? 'dark' : 'gun', w = i % 2 ? .092 : .095; for (const y of [-1, 1]) a.box([x, PY + y * .057, PZ], [.0092, .022, w], { mat: m, r: 0 }); for (const z of [-1, 1]) a.box([x, PY, PZ + z * (w / 2 - .0065)], [.0092, .092, .013], { mat: m, r: 0 }); }

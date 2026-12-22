@@ -19,7 +19,7 @@ function pack(a, o, R, half, { rows = 2, cols = 3, r = .008, fx = 1, seg = 52, c
 
 export function buildThrust(a) {
   const at = s => [0, AX, FRONT - s], o = [0, AX, FRONT], P = p => p;
-  a.part('Injector ring', 'Twelve needles feed hydrogen and boron into the hot core.');
+  a.part('Injector ring', 'Twelve needles, six for hydrogen and six for boron, feed the hot core.');
   a.flange(at(0), AFT, .262, .016, { rIn: .195, n: 24, s: .006 });
   a.torus(at(.036), AFT, .214, .013, { mat: 'brass', seg: 60 });
   for (let i = 0; i < 12; i++) { const q = (i + .5) / 12 * TAU, c = Math.cos(q), t = Math.sin(q); a.cyl([c * .214, AX + t * .214, FRONT - .036], [c * .158, AX + t * .158, FRONT - .072], .006, { mat: 'steel', seg: 8 }); a.cyl([c * .226, AX + t * .226, FRONT - .036], [c * .248, AX + t * .248, FRONT - .036], .0095, { mat: 'gun', seg: 6 }); a.cyl([c * .246, AX + t * .246, FRONT - .036], [c * .256, AX + t * .256, FRONT - .036], .006, { mat: 'brass', seg: 8 }); }
@@ -51,17 +51,42 @@ export function buildThrust(a) {
   const loft = (rings, mat, inside) => { const pos = [], nor = [], idx = [], n = 48; rings.forEach((r, i) => r.forEach((p, j) => { const q = r[(j + 1) % n], o2 = r[(j + n - 1) % n], u = (rings[i + 1] || r)[j], d = (rings[i - 1] || r)[j], e1 = [q[0] - o2[0], q[1] - o2[1], q[2] - o2[2]], e2 = [u[0] - d[0], u[1] - d[1], u[2] - d[2]], N = V(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]).normalize(); if ((N.x * p[0] + N.y * (p[1] - AX)) * (inside ? -1 : 1) < 0) N.negate(); pos.push(...p); nor.push(N.x, N.y, N.z); })); for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < n; j++) { const A = i * n + j, B = i * n + (j + 1) % n; idx.push(A, B, A + n, B, B + n, A + n); } a.raw(pos, nor, idx, { mat }); };
   const zs = [0, .12, .28, .5, .72, .88, 1], e = t => t * t * (3 - 2 * t), Z = t => FRONT - .75 - t * .5;
   loft(zs.map(t => ring(Z(t), e(t), .012)), 'titan'); loft(zs.map(t => ring(Z(t), e(t), 0)), 'dark', true);
-  a.part('Vector coils', 'Four windings bend the jet up, down and sideways.');
-  for (const [t, m] of [[.18, 'copper'], [.5, 'copper'], [.8, 'copper']]) for (let k = 0; k < 3; k++) { const r = ring(Z(t) - k * .015, e(t), .021), p = r.map(q => V(...q)); p.push(p[0].clone()); a.sweep(p, .0072, { mat: m, sides: 7, closed: true, fx: 1 }); }
+  // four saddle coils lie on the tailpipe, one on each side; a point of its skin is found from t (along) and q (round)
+  a.part('Vector coils', 'Four saddle coils, above, below and at the sides. Together they bend the jet up, down and sideways.');
+  const skin = (t, q, out) => { const r = ring(Z(t), e(t), out), f = ((q / TAU) % 1 + 1) % 1 * 48, k = Math.floor(f), m = f - k; return V(...r[k % 48]).lerp(V(...r[(k + 1) % 48]), m); }, se = (x, n) => Math.sign(x) * Math.pow(Math.abs(x), n);
+  for (let s4 = 0; s4 < 4; s4++) for (let k = 0; k < 4; k++) { const p = [], n = Math.round(26 + 22 * a.q); for (let i = 0; i < n; i++) { const w = i / n * TAU; p.push(skin(.48 + se(Math.cos(w), .42) * (.36 - k * .032), s4 * TAU / 4 + se(Math.sin(w), .42) * (.62 - k * .075), .0205)); } p.push(p[0].clone()); a.sweep(p, .0068, { mat: 'copper', sides: 7, closed: true, fx: 1 }); }
   for (const t of [.12, .42, .72]) { const r = ring(Z(t), e(t), .02), p = r.map(q => V(...q)); p.push(p[0].clone()); a.sweep(p, .005, { mat: 'gun', sides: 6, closed: true }); }
   a.part('Nozzle lip'); for (let k = 0; k < 2; k++) { const r = ring(Z(1) + k * .012, 1, .014), p = r.map(q => V(...q)); p.push(p[0].clone()); a.sweep(p, .008, { mat: 'steel', sides: 8, closed: true }); }
   // heat shield straps and mounts
   a.part('Engine mounts', 'Four links. 54 kN goes into the frames through these.');
   for (const s of [-1, 1]) for (const [z, fz] of [[-1.53, -1.5], [-1.99, -1.97]]) { const top = V(s * .245, AX - .12, z), foot = V(s * .37, .06, fz); a.pipe([top, V(s * .34, .2, (z + fz) / 2), foot], .015, { bend: .06, ends: 1.7, endMat: 'gun' }); a.box(foot, [.07, .026, .08], { mat: 'gun' }); for (const q of [-1, 1]) a.bolt([foot.x, .073, foot.z + q * .028], [0, 1, 0], .008); a.box([top.x, top.y, top.z], [.04, .04, .05], { mat: 'gun' }); }
-  a.part('Chamber coolant', 'Takes heat off the liner before it reaches the windings.');
-  for (const [z, d] of [[-1.62, 1], [-1.96, -1]]) { a.torus([0, AX, z - d * .018], AFT, .262, .0075, { mat: 'cyan', seg: 56, fx: 5 }); a.pipe([[.18, AX + .19, z - d * .018], [.2, .6, z]], .009, { mat: 'cyan', fx: 5 }); a.cyl([.196, .592, z], [.204, .61, z], .016, { mat: 'steel', seg: 6 }); }
+  a.part('Chamber coolant', 'Takes the heat off the liner before it reaches the windings, and carries it to the wings at 620 K.');
+  for (const [z, d] of [[-1.62, 1], [-1.96, -1]]) { a.torus([0, AX, z - d * .018], AFT, .262, .0075, { mat: 'orange', seg: 56, fx: 2 }); a.pipe([[.18, AX + .19, z - d * .018], [.2, .6, z]], .009, { mat: 'orange', fx: 2 }); a.cyl([.196, .592, z], [.204, .61, z], .016, { mat: 'steel', seg: 6 }); }
   a.decal([.263, AX + .0, -1.76], [0, 0, -1], [0, 1, 0], .05, ['SYRUS SR-9', 'TOULOUSE · 54 kN'], { style: 'blue' });
-  for (const s of [-1, 1]) podJet(a, s);
+  fuel(a); for (const s of [-1, 1]) podJet(a, s);
+}
+/** the fuel cartridge hangs on the chamber flange, port side: two bottles, one shut-off valve, two lines to the injector ring */
+function fuel(a) {
+  const X = .337, Z0 = -1.476, Z1 = -1.652, R = .0405, Y = [.468, .372], FWD = [0, 0, 1], OUT = [1, 0, 0];
+  [['Hydrogen bottle', 'red', 'H', 'H2'], ['Boron bottle', 'teal', 'B', 'B11']].forEach(([name, mat, k, text], i) => {
+    const y = Y[i], o = [X, y, Z0]; a.part(name, i ? 'Boron, carried as a gas. Boron and hydrogen fuse into plain helium.' : 'With the boron it makes 40 grams: 75 minutes at full thrust. Changed between races.');
+    a.lathe(o, AFT, [[-.004, 0], [-.004, .014], [.002, .017], [.008, .029], [.018, .0385], [.026, R], [.15, R], [.158, .0385], [.168, .029], [.174, .014], [.176, 0]], { mat: 'white', seg: 34 });
+    for (const [z0, z1] of [[.034, .052], [.126, .144]]) a.lathe(o, AFT, [[z0, R], [z0, R + .0012], [z1, R + .0012], [z1, R]], { mat, seg: 34 });
+    a.decal([X + R + .0004, y, Z0 - .088], AFT, [0, 1, 0], .024, [text], { style: 'stencil' });
+  });
+  a.part('Fuel cradle', 'Two straps with one lever: a mechanic changes both bottles in twenty seconds.');
+  for (const z of [Z0 - .062, Z0 - .114]) {
+    for (const y of Y) a.lathe([X, y, z + .006], AFT, [[0, R + .0004], [0, R + .0036], [.012, R + .0036], [.012, R + .0004]], { mat: 'steel', seg: 34 });
+    a.box([X - R - .006, (Y[0] + Y[1]) / 2, z], [.007, .165, .016], { mat: 'gun', r: .001 }); a.box([X + .012, (Y[0] + Y[1]) / 2, z], [.05, .006, .012], { mat: 'gun', r: .001 });
+    for (const y of [Y[0] + .06, Y[1] - .06]) a.bolt([X - R - .0025, y, z], OUT, .0055);
+  }
+  for (const y of [.45, .39]) { a.box([.279, y, -1.522], [.034, .012, .012], { mat: 'titan', r: .001 }); a.box([.2885, y, -1.533], [.007, .02, .034], { mat: 'titan', r: .001 }); a.bolt([.27, y + .006, -1.522], [0, 1, 0], .004); }
+  a.part('Fuel shut-off', 'One lever closes both bottles. The fire handle in the cockpit pulls the same valve.');
+  a.box([X - .004, .42, -1.4565], [.05, .142, .026], { mat: 'gun', r: .004 }); for (const y of Y) a.cyl([X, y, -1.47], [X, y, -1.478], .0165, { mat: 'steel', seg: 6 });
+  for (const y of [.36, .48]) a.bolt([X + .0215, y, -1.4565], OUT, .0045);
+  a.cyl([X + .02, .42, -1.4565], [X + .031, .42, -1.4565], .0125, { mat: 'steel', seg: 20 }); a.box([X + .034, .441, -1.4565], [.007, .064, .013], { mat: 'red', r: .002 }); a.cyl([X + .03, .42, -1.4565], [X + .0395, .42, -1.4565], .0065, { mat: 'gun', seg: 6 });
+  a.part('Fuel lines', 'Hydrogen above, boron below, each into its own half of the injector ring.');
+  Y.forEach((y, i) => { const q = (i ? -.5 : .5) / 12 * TAU, c = Math.cos(q), t = Math.sin(q), p = (r, z) => [c * r, AX + t * r, z]; a.pipe([[X - .029, y, -1.4565], [.283, y, -1.4565], [.283, AX + t * .283 / c, -1.495], [.283, AX + t * .283 / c, -1.536], p(.2585, -1.536)], .0048, { mat: i ? 'teal' : 'red', bend: .012, sides: 9 }); a.cyl([X - .029, y, -1.4565], [X - .041, y, -1.4565], .0088, { mat: 'steel', seg: 6 }); a.cyl(p(.255, -1.536), p(.266, -1.536), .0082, { mat: 'steel', seg: 6 }); });
 }
 
 /** pod jet: a crossover from the main chamber, gate valve, confined barrel, swivelling nozzle */

@@ -243,7 +243,7 @@ function plenum(a, D, Sj, pan) {
     const M = p => mir(p, sd), S = sd > 0 ? 'Port' : 'Starboard', w = sd > 0 ? op : null;   // a window in the top of the port leg
     a.part(`Joining plenum · ${S.toLowerCase()} leg`, 'Turns the air to face the compressor and lets both streams settle.');
     wall(a, sd, D, Sj, L, w, w ? .022 : .035, w ? 48 : 36, () => a.part('Joining plenum · cut face', 'The window shows the turning vanes and the fan behind them.'));
-    a.part(`Joining plenum · ${S.toLowerCase()} ribs`, 'Cast webs: the plenum works at nine times outside pressure.');
+    a.part(`Joining plenum · ${S.toLowerCase()} ribs`, 'Cast webs: at top speed the air here is already at three times outside pressure.');
     for (const s of [Sj + .028, Sj + .075, Sj + .125]) { const g = w?.at(s), c = g ? [g[1] + .012, 1 + g[0] - .012] : [0, 1]; slab(a, sd, D, [s - .0035, s + .0035], c, 40, [WALL - .001, WALL + .012], { mat: 'shell', sides: !!g }); }
     for (const t of [.30, .40, .52, .62, .72, .88, .95]) rail(a, sd, D, Sj + .014, L - .02, t, .006, .010, { mat: 'shell' });
     a.part(`Joining plenum · ${S.toLowerCase()} turning vanes`, 'Bend the air round the corner without letting it tumble.');
@@ -279,7 +279,7 @@ function compressor(a) {
   const bump = Array.from({ length: 3 }, (_, k) => Array.from({ length: 5 }, (_, j) => { const e = Math.PI * (1 - j / 4); return [.0053 + k * .0105 + Math.cos(e) * .0052, .2325 + Math.sin(e) * .0052]; })).flat();
   for (let i = 0; i < 5; i++) {
     const s = at(i), cutaway = i < 2, A = cutaway ? arc : null, oc = [0, AX, Z0 - s];
-    a.part(`Compressor · coil ${i + 1}`, ['First squeeze: 1.6 to 1. The coils fire front to back.', 'Pulls the ionised air inwards, 1,200 times a second.', 'Same winding, half the turns: the air is now dense.', 'Copper over a hollow core that carries 40 K helium.', 'Last squeeze before the chamber: nine to one in all.'][i]);
+    a.part(`Compressor · coil ${i + 1}`, ['First squeeze: 1.6 to 1. The coils fire front to back.', 'Pulls the ionised air inwards, 1,200 times a second.', 'Same winding, half the turns: the air is now dense.', 'Hollow copper, cooled by a little of the air it has just squeezed.', 'Last squeeze before the chamber: nine to one in all.'][i]);
     a.lathe(oc, AFT, [[.0001, .2115], [.0001, .2325], ...bump, [.0315, .2325], [.0315, .2115], [.0001, .2115]], { mat: 'copper', seg: 56, fx: 1, arc: A });
     a.part(`Compressor · coil ${i + 1} channel`, 'Steel channel that keeps the winding from bursting outwards.');
     for (const q of [-.0045, .0325]) a.lathe([0, AX, Z0 - s - q + .0015], AFT, [[0, .2105], [0, .2415], [.003, .2415], [.003, .2105], [0, .2105]], { mat: 'gun', seg: 48, arc: A });
@@ -287,7 +287,7 @@ function compressor(a) {
     for (const q of an) { const p = polar(q, .2395, s + .0155); a.box(p, [.016, .0055, .043], { mat: 'dark', dir: AFT, up: sub(p, [0, AX, p[2]]) }); }
     heads(a, 1, an.flatMap(q => [-.0095, .0095].map(z => { const p = polar(q, .242, s + .0155 + z); return [p, unit(sub(p, [0, AX, p[2]]))]; })), .0032, .003, 'steel');
     // where the drawing cuts a coil you see its six hollow conductors, each with helium in the bore
-    if (cutaway) { a.part(`Compressor · coil ${i + 1} section`, 'Six hollow copper bars; liquid-cold helium runs through each bore.'); for (const [q, f] of [[C0, 1], [C1, -1]]) for (let k = 0; k < 3; k++) for (const r of [.2185, .2305]) { const p = polar(q, r, s + .0053 + k * .0105), t = [Math.sin(q * RAD) * f, Math.cos(q * RAD) * f, 0]; rods(a, 1, [[p, add(p, t, .0014)]], .0047, { mat: 'copper', n: 12, fx: 1 }); rods(a, 1, [[p, add(p, t, .0020)]], .0021, { mat: 'cyan', n: 8 }); } }
+    if (cutaway) { a.part(`Compressor · coil ${i + 1} section`, 'Six hollow copper bars. Cold air blown through them carries their heat away.'); for (const [q, f] of [[C0, 1], [C1, -1]]) for (let k = 0; k < 3; k++) for (const r of [.2185, .2305]) { const p = polar(q, r, s + .0053 + k * .0105), t = [Math.sin(q * RAD) * f, Math.cos(q * RAD) * f, 0]; rods(a, 1, [[p, add(p, t, .0014)]], .0047, { mat: 'copper', n: 12, fx: 1 }); rods(a, 1, [[p, add(p, t, .0020)]], .0021, { mat: 'cyan', n: 8 }); } }
   }
   // spacers carry coil thrust to the next channel
   a.part('Compressor · spacers', 'The coils push on each other with two tonnes. These hold them apart.');
@@ -302,7 +302,7 @@ function compressor(a) {
   a.part('Compressor · guide vanes', 'Take the spin out of the air and hold the centre body.');
   a.blades([0, AX, Z0 - .108], AFT, .07, .195, 13, { chord: .038, twist: -.15, pitch: -.42, thick: .004, mat: 'gun' }); a.blades([0, AX, Z0 - .318], AFT, .106, .195, 13, { chord: .034, twist: 0, pitch: -.12, thick: .004, mat: 'gun' });
   a.spin([0, AX, Z0 - .04], AFT, { drive: 'fan', rate: 1.2 }, () => {
-    a.part('Starter fan', 'Eighteen blades for standing starts. Above 300 km/h it only idles.');
+    a.part('Starter fan', 'Eighteen blades for standing starts. Above 300 km/h it stops, blades edge-on to the wind.');
     a.blades([0, AX, Z0 - .044], AFT, .062, .192, 18, { chord: .054, twist: .5, pitch: .5, thick: .005, mat: 'steel' });
     a.lathe(o, AFT, [[.004, 0], [.0045, .008], [.012, .03], [.022, .05], [.03, .061], [.036, .064], [.066, .068], [.072, .064], [.072, 0]], { mat: 'dark', seg: 36 });
     a.lathe(o, AFT, [[.0112, .0305], [.0165, .0415], [.018, .0405], [.0125, .0295]], { mat: 'white', seg: 32 }); a.boltRing([0, AX, Z0 - .031], [0, 0, 1], .0565, 9, .0035, { mat: 'steel' });

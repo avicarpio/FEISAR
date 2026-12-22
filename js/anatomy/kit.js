@@ -91,11 +91,17 @@ export class Asm {
     const prev = this.cur; this.nodes.push(node); this.cur = node; fn(this); this.cur = prev;
     return this;
   }
+  /** Everything modelled inside `fn` is bolted to the panel `on` and leaves with it when the craft opens. */
+  aboard(on, fn) {
+    const node = { name: 'aboard', buf: new Buf(), pivot: V(0, 0, 0), spin: null, aboard: on }, prev = this.cur, was = this.rides;
+    this.nodes.push(node); this.cur = node; this.rides = on; fn(this); this.cur = prev; this.rides = was;
+    return this;
+  }
   /** Something that follows a panel (`on`, see PANELS in shell.js). Everything is modelled with the panel shut.
    *  side 'foot': turns about `foot`, always aimed at the point `head` of the panel (the body of a ram or a gas spring)
    *  side 'head': hangs on that point and is aimed back at the foot (its rod) · side 'ride': moves as if screwed to the panel */
   follow(on, foot, head, side, fn) {
-    const node = { name: 'follow', buf: new Buf(), pivot: vec(side === 'foot' ? foot : head), spin: null, follow: { on, foot: vec(foot), head: vec(head), side } };
+    const node = { name: 'follow', buf: new Buf(), pivot: vec(side === 'foot' ? foot : head), spin: null, aboard: this.rides, follow: { on, foot: vec(foot), head: vec(head), side } };
     const prev = this.cur; this.nodes.push(node); this.cur = node; fn(this); this.cur = prev;
     return this;
   }

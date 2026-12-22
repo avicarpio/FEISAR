@@ -17,6 +17,7 @@ export const SHIP = {
   thrustMain: 54, thrustPod: 12, exhaust: 9.6, cdA: .62,
   gyro: { mass: 42, radius: .18, rpm: 42000, motorKW: 550 }, bank: { cells: 4, kWhEach: 4.65 },
   tapMW: 12, fuelMgS: 8.9, cartridgeG: 40, shieldMJ: 6, shieldMW: 3.2, pulseKJ: 40, pulseHz: 8, brakeArea: .64,
+  airL: 4, airBar: 300, breath: 16,                         // the pilot's bottle: litres, bar, litres a minute
 };
 /** mass budget: [kg, m from the nose] per system */
 export const MASSES = {
@@ -36,6 +37,8 @@ export const gyroSpin = .5 * .5 * SHIP.gyro.mass * SHIP.gyro.radius ** 2 * (SHIP
 export const bankKWh = SHIP.bank.cells * SHIP.bank.kWhEach;
 export const fieldMW = SHIP.emitters * SHIP.iNom * SHIP.fieldVolts / 1000;
 export const hoverAlone = bankKWh * 3.6 / fieldMW;                                                                         // s of hover with the engine dead
+export const airMin = SHIP.airL * SHIP.airBar / SHIP.breath;                                                               // minutes of breathing air
+export const rimSpeed = SHIP.gyro.radius * SHIP.gyro.rpm * 2 * Math.PI / 60;                                              // m/s
 export const halveCm = Math.LN2 / (2 * K) * 100;                                                                           // extra height that halves the push
 export const launchG = THRUST / WEIGHT_KN;
 export const cartridgeMin = SHIP.cartridgeG * 1000 / SHIP.fuelMgS / 60;

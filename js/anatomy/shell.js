@@ -6,7 +6,7 @@
    ========================================================== */
 import * as THREE from 'three';
 import { PARTS, MAT } from './kit.js';
-import { texturedMaterial, partMaterial } from './stage.js';
+import { texturedMaterial, partMaterial, windowed } from './stage.js';
 
 const T = .02;                                             // panel thickness, units (2.3 cm)
 /** panels in opening order. `off` is how far each one travels, `rot` [axis, angle, hinge point] how it swings.
@@ -15,7 +15,7 @@ const T = .02;                                             // panel thickness, u
 export const PANELS = {
   canopy: { name: 'Canopy', off: [0, 0, 0], rot: [[1, 0, 0], -1.082, [0, 1.146, -.157]] },
   sideR: { name: 'Port flank', off: [1.75, -.46, .35], rot: [[0, 0, 1], -.22, [.6, 0, 0]], with: 'keel' },
-  nose: { name: 'Nose cone', off: [0, 0, 2.05], with: 'keel' },
+  nose: { name: 'Nose cone', off: [0, 0, 2.35], with: 'keel' },
   deck: { name: 'Forward deck', off: [0, 0, 0], phantom: true },
   spine: { name: 'Dorsal spine', off: [0, 0, 0], phantom: true },
   sideL: { name: 'Starboard flank', off: [0, 0, 0], with: 'keel' },
@@ -114,12 +114,12 @@ export function buildShell(model, stage) {
   const panels = {}, solid = []; let base = PARTS.length;
   for (const [id, list] of Object.entries(parts)) {
     const group = new THREE.Group(); group.name = id; const pid = PARTS.length; PARTS.push({ asm: 'hull', name: PANELS[id].name, note: '' });
-    const pickM = stage.pickMaterial(pid);
+    const pickM = stage.pickMaterial(pid), win = id === 'belly' ? windowed : m => m; win(pickM);
     for (const [g, m] of list) {
       if (!g.attributes.position.count) continue;
       const mm = texturedMaterial(m.clone(), pid); mm.side = THREE.DoubleSide; mm.envMapIntensity = .6; if (mm.normalScale) mm.normalScale.setScalar(.35);
-      const front = new THREE.Mesh(g, mm); front.castShadow = front.receiveShadow = true; front.userData.pick = pickM; group.add(front);
-      if (id !== 'arms') { const back = new THREE.Mesh(backing(g, axis, pid), partMaterial()); back.castShadow = back.receiveShadow = true; group.add(back); }      // the arms are closed boxes, nobody sees their inside
+      win(mm); const front = new THREE.Mesh(g, mm); front.castShadow = front.receiveShadow = true; front.userData.pick = pickM; group.add(front);
+      if (id !== 'arms') { const back = new THREE.Mesh(backing(g, axis, pid), win(partMaterial())); back.castShadow = back.receiveShadow = true; if (id === 'belly') back.userData.pick = pickM; group.add(back); }      // the arms are closed boxes, nobody sees their inside
       if (!['canopy', 'arms'].includes(id)) solid.push(...g.attributes.position.array);
     }
     if (PANELS[id].phantom) {
@@ -134,10 +134,11 @@ export function buildShell(model, stage) {
   const glassPid = PARTS.length; PARTS.push({ asm: 'canopy', name: 'Canopy glass', note: 'Laminated Torino glass, 9 mm' });
   const glass = new THREE.Mesh(src.canopy_glass.g, texturedMaterial(new THREE.MeshStandardMaterial({ color: 0x18344f, transparent: true, opacity: .42, roughness: .06, metalness: .1, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.6 }), glassPid));
   glass.userData.pick = stage.pickMaterial(glassPid); glass.renderOrder = 5; panels.canopy.add(glass); panels.canopy.userData.glass = glass.material;
+  const fieldGlow = [];                                    // the strip round the belly windows: lit by the field, dark without it
   for (const id of Object.keys(parts)) {
     const g = pickTris(src.glow.g, (c, v, t) => home[glow.of[t]] === id); if (!g.attributes.position.count) continue;
-    const m = src.glow.m.clone(); m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.emissiveIntensity = .9;
-    if (PANELS[id].hinge) g.translate(...PANELS[id].hinge[1].map(v => -v)); const s = new THREE.Mesh(g, texturedMaterial(m, 0)); s.userData.noPick = true; s.renderOrder = 2; panels[id].add(s);
+    const m = src.glow.m.clone(); m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -2; m.side = THREE.FrontSide; m.emissiveIntensity = .9;
+    if (PANELS[id].hinge) g.translate(...PANELS[id].hinge[1].map(v => -v)); const tm = texturedMaterial(m, 0); if (id === 'belly') { windowed(tm); fieldGlow.push(tm); } const s = new THREE.Mesh(g, tm); s.userData.noPick = true; s.renderOrder = 2; panels[id].add(s);
   }
-  return { panels, envelope: new Envelope(new Float32Array(solid)), ids: [base, PARTS.length - 1] };
+  return { panels, fieldGlow, envelope: new Envelope(new Float32Array(solid)), ids: [base, PARTS.length - 1] };
 }

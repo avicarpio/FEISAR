@@ -917,7 +917,7 @@
     else if (e.repeat) return;
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(N - 1);
-    else if (/^[1-9]$/.test(e.key)) go(+e.key - 1);
+    else if (/^[1-9]$/.test(e.key) && sc.id !== 'anatomy') go(+e.key - 1);      // there the numbers choose a part
   });
   addEventListener('keyup', e => { if (e.key === ' ') release(); });
 

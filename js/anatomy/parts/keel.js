@@ -6,8 +6,13 @@ import { Asm, V, vec } from '../kit.js';
 export const FRAMES = [['F1', 4.08], ['F2', 3.48], ['F3', 2.47], ['F4', 1.576], ['F5', -.26], ['F6', -.944], ['F7', -1.97]];
 const D = Math.PI / 180, cyOf = z => z > 2.4 ? .28 : .35;
 
+const AFT_ = [0, 0, -1];
 export function buildKeel(a, { env }) {
-  const sec = z => env.section(z, { cy: cyOf(z), n: 144 });
+  // lowest line a part may reach at (x, z): 6 mm above the inside of the belly, wherever the pan steps up
+  const above = (x, y, z, dz = .012) => { let m = -9; for (const k of [-dz, 0, dz]) { const b = env.span(x, y + .05, z + k)[0]; if (isFinite(b) && b > y - .06) m = Math.max(m, b); } return m + .006; };
+  const sec = z => env.section(z, { cy: cyOf(z), n: 144 }).map(([x, y]) => y < cyOf(z) - .05 ? [x, Math.max(y, above(x, y, z))] : [x, y])
+    // seen from the middle the floor of a wing hides behind its root: walk along it from the tip back in
+    .flatMap((p, i, S) => { const q = S[(i + 1) % S.length], gap = Math.hypot(q[0] - p[0], q[1] - p[1]); if (gap < .1 || p[1] > .1 || q[1] > .1) return [p]; const n = Math.ceil(gap / .03); return [p, ...Array.from({ length: n - 1 }, (_, k) => { const x = p[0] + (q[0] - p[0]) * (k + 1) / n; return [x, Math.max(...[-.01, 0, .01].map(d => env.span(x, -2, z + d)[1]).filter(isFinite), -.5) + .012]; })]; });
   const dirAt = (z, deg, inset = .02) => { const cy = cyOf(z), s = sec(z); let b = s[0], bd = 9; for (const p of s) { const d = Math.abs(((Math.atan2(p[1] - cy, p[0]) / D - deg + 540) % 360) - 180); if (d < bd) { bd = d; b = p; } } const d = Math.hypot(b[0], b[1] - cy), k = (d - inset) / d; return V(b[0] * k, cy + (b[1] - cy) * k, z); };
   for (const [id, z] of FRAMES) {
     a.part(`Frame ${id}`, 'Carbon-ceramic ring cut to the inside of the skin; every panel bolts to one.');
@@ -22,7 +27,7 @@ export function buildKeel(a, { env }) {
   }
   a.part('Chine longerons', 'The two tubes that carry the length of the craft, nose to tail.');
   for (const deg of [-32, 212]) { const fw = FRAMES.slice(0, 4).map(([, z]) => dirAt(z, deg, .035)); a.sweep(a.route(fw, .2), .017, { mat: 'titan', sides: 14 }); }
-  for (const s of [-1, 1]) { a.sweep(a.route([V(s * .445, .055, 1.576), V(s * .53, .055, .6), V(s * .6, .05, -.26), V(s * .56, .05, -.944), V(s * .42, .05, -1.97)], .3), .017, { mat: 'titan', sides: 14 }); for (const z of [1.2, .8, .4, 0, -.6, -1.3, -1.65]) { const x = s * (z > .6 ? .445 + (1.576 - z) / .976 * .085 : z > -.26 ? .53 + (.6 - z) / .86 * .07 : .6 - (-.26 - z) / 1.71 * .17); a.box([x, .03, z], [.05, .025, .045], { mat: 'gun' }); } }
+  for (const s of [-1, 1]) { a.sweep(a.route([V(s * .445, .055, 1.576), V(s * .53, .055, .6), V(s * .6, .05, -.26), V(s * .56, .05, -.944), V(s * .42, .05, -1.97)], .3), .017, { mat: 'titan', sides: 14 }); for (const z of [1.2, .8, .4, 0, -.6, -1.3, -1.65]) { const x = s * (z > .6 ? .445 + (1.576 - z) / .976 * .085 : z > -.26 ? .53 + (.6 - z) / .86 * .07 : .6 - (-.26 - z) / 1.71 * .17); const b = Math.max(above(x - .025, .03, z, .02), above(x, .03, z, .02), above(x + .025, .03, z, .02)); if (b < .034) a.box([x, (b + .042) / 2, z], [.05, .042 - b, .045], { mat: 'gun' }); } }
   a.part('Frame F5 posts', 'Stand behind the seat and take the two rear mounts of the cell.');
   for (const s of [-1, 1]) {
     const x = s * .385; a.beam([x, .06, -.262], [x, .69, -.262], .034, .02, { mat: 'white', up: [0, 0, 1] });
@@ -37,6 +42,13 @@ export function buildKeel(a, { env }) {
   { const s = sec(2.47), p = s.map(([x, y]) => V(x, y, 2.50)); p.push(p[0].clone()); a.sweep(p, .009, { mat: 'blue', sides: 8, closed: true }); for (let i = 0; i < 8; i++) { const q = s[Math.floor((i + .5) / 8 * s.length)]; a.cyl([q[0] * .95, .28 + (q[1] - .28) * .95, 2.485], [q[0] * .95, .28 + (q[1] - .28) * .95, 2.53], .011, { mat: 'steel', seg: 6 }); } }
   a.part('Docking sockets', 'Three points hold the craft on its stands.');
   for (const [x, z] of SOCKETS) { a.lathe([x, -.012, z], [0, 1, 0], [[0, .03], [0, .05], [.022, .046], [.022, .03], [0, .03]], { mat: 'steel', seg: 28 }); a.boltRing([x, .01, z], [0, 1, 0], .04, 8, .005); }
+  // the third point to land on: a sprung shoe under the nose, folded flat against the pan
+  a.part('Nose skid', 'Carbide shoe on two steel springs. It drops when the field fades: with the two wing skids it makes three points to land on.');
+  { const y = env.span(0, .1, 3.55)[0], L = [[-3.40, y - .003], [-3.405, y - .012], [-3.44, y - .033], [-3.70, y - .033], [-3.755, y - .016], [-3.76, y - .003]];
+    a.plate([-.036, 0, 0], AFT_, [0, 1, 0], L, .072, { mat: 'dark', ch: .003 }); a.plate([-.030, 0, 0], AFT_, [0, 1, 0], [[-3.43, y - .032], [-3.445, y - .040], [-3.69, y - .040], [-3.715, y - .032]], .060, { mat: 'steel', ch: .002 });
+    for (const x of [-.052, .052]) { a.box([x, y - .005, 3.58], [.026, .008, .40], { mat: 'titan', r: .002 }); for (const z of [3.41, 3.50, 3.66, 3.75]) a.bolt([x, y - .009, z], [0, -1, 0], .005); }
+    for (const z of [3.44, 3.70]) { a.cyl([-.056, y - .014, z], [.056, y - .014, z], .0065, { mat: 'steel', seg: 12 }); for (const s of [-1, 1]) a.cyl([s * .056, y - .014, z], [s * .061, y - .014, z], .0095, { mat: 'gun', seg: 6 }); }
+    for (const x of [-.02, .02]) { a.sleeve([x, .012, 3.57], [x, .10, 3.57], .010, .0135, { mat: 'gun', seg: 18 }); a.cyl([x, .10, 3.57], [x, .108, 3.57], .0105, { mat: 'steel', seg: 6 }); } a.box([0, .010, 3.57], [.09, .008, .07], { mat: 'titan', r: .002 }); }
   a.part('Type plate'); a.decal([.0, .02, 2.62], [1, 0, 0], [0, 0, -1], .05, ['FEISAR FX350 · 2207', 'VÄSTERÅS · FSR-350-0007'], { style: 'plate' });
 }
 

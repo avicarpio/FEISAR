@@ -37,20 +37,21 @@ export class Craft {
       if (!sys.build || only && !only.includes(sys.id)) continue;
       const a = new Asm(sys.id, { quality }), from = PARTS.length - 1; a.part(sys.name);
       const t0 = performance.now(); sys.build(a, { env: this.env });
-      const g = new THREE.Group(); g.name = sys.id; const spins = [], mats = [], follow = []; let tris = 0;
+      const g = new THREE.Group(); g.name = sys.id; const spins = [], mats = [], follow = [], riders = []; let tris = 0;
       for (const n of a.nodes) {
         if (!n.buf.count) { n.mesh = null; continue; }
-        const m = partMaterial(), mesh = new THREE.Mesh(n.buf.geometry(), m); mesh.castShadow = mesh.receiveShadow = true; mesh.position.copy(n.pivot); n.mesh = mesh; mats.push(m); g.add(mesh); tris += mesh.geometry.index.count / 3;
+        const m = partMaterial(), mesh = new THREE.Mesh(n.buf.geometry(), m); mesh.castShadow = mesh.receiveShadow = true; mesh.position.copy(n.pivot); n.mesh = mesh; mats.push(m);
+        if (n.aboard) { let r = riders.find(r => r.name === n.aboard); if (!r) { r = new THREE.Group(); r.name = n.aboard; r.userData.rider = true; riders.push(r); this.panel[n.aboard].g.add(r); } r.add(mesh); } else g.add(mesh); tris += mesh.geometry.index.count / 3;
         if (n.follow) follow.push({ mesh, ...n.follow });
         if (n.spin) spins.push({ mesh, ...n.spin, a: n.spin.phase });
       }
       (sys.panel ? this.panel[sys.panel].g : this.root).add(g); g.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(g);
-      this.asm[sys.id] = { sys, g, spins, mats, follow, box, centre: box.getCenter(new THREE.Vector3()), focus: sys.look ? new THREE.Vector3(...sys.look) : box.getCenter(new THREE.Vector3()), at: sys.at ? new THREE.Vector3(...sys.at) : box.getCenter(new THREE.Vector3()), radius: box.getSize(new THREE.Vector3()).length() / 2, s: { x: 0, v: 0 }, fade: { x: 0, v: 0 }, ids: [from, PARTS.length - 1], tris, ms: performance.now() - t0 };
+      this.asm[sys.id] = { sys, g, spins, mats, follow, riders, box, centre: box.getCenter(new THREE.Vector3()), focus: sys.look ? new THREE.Vector3(...sys.look) : box.getCenter(new THREE.Vector3()), at: sys.at ? new THREE.Vector3(...sys.at) : box.getCenter(new THREE.Vector3()), radius: box.getSize(new THREE.Vector3()).length() / 2, s: { x: 0, v: 0 }, fade: { x: 0, v: 0 }, ids: [from, PARTS.length - 1], tris, ms: performance.now() - t0 };
       decals.push(...a.decals); progress(++k / systems.length); await breathe();
     }
     const by = layDecals(decals, n => n.mesh) || [];
-    for (const [host, m] of by) for (const A of Object.values(this.asm)) if (host.parent === A.g) A.mats.push(m);
-    this.panelMats = {}; for (const [id, p] of Object.entries(this.panel)) { this.panelMats[id] = []; p.g.traverse(o => o.isMesh && this.panelMats[id].push(o.material)); p.fade = { x: 0, v: 0 }; }
+    for (const [host, m] of by) for (const A of Object.values(this.asm)) if (host.parent === A.g || A.riders.includes(host.parent)) A.mats.push(m);
+    this.panelMats = {}; for (const [id, p] of Object.entries(this.panel)) { this.panelMats[id] = []; p.g.traverse(o => { if (o.isMesh && !o.parent.userData.rider && !o.parent.parent?.userData.rider) this.panelMats[id].push(o.material); }); p.fade = { x: 0, v: 0 }; }
     this.plumes = buildPlumes(); this.root.add(this.plumes);
     this.moved = true;
   }
@@ -64,7 +65,7 @@ export class Craft {
   /** keep these systems in full colour and let the rest pale (null: everything) */
   group(ids) { this.kept = ids; }
   /** groups to draw over the ghosts, once those are pale enough */
-  front() { const ids = this.selected ? [this.selected] : this.kept; if (!ids) return null; const other = Object.entries(this.asm).find(([id]) => !ids.includes(id)); if (!other || other[1].fade.x < .45) return null; return [...ids.map(id => this.asm[id]).filter(Boolean).map(A => A.sys.panel ? this.panel[A.sys.panel].g : A.g), ...Object.entries(this.panel).filter(([id, p]) => p.with && !p.phantom && ids.includes(p.with)).map(([, p]) => p.g)]; }
+  front() { const ids = this.selected ? [this.selected] : this.kept; if (!ids) return null; const other = Object.entries(this.asm).find(([id]) => !ids.includes(id)); if (!other || other[1].fade.x < .45) return null; return [...ids.map(id => this.asm[id]).filter(Boolean).flatMap(A => [A.sys.panel ? this.panel[A.sys.panel].g : A.g, ...A.riders]), ...Object.entries(this.panel).filter(([id, p]) => p.with && !p.phantom && ids.includes(p.with)).map(([, p]) => p.g)]; }
   /** does this piece of skin belong to what is chosen? */
   goesWith(id) { const ids = this.selected ? [this.selected] : this.kept || [], p = this.panel[id]; return ids.includes(p.with) || ids.some(k => this.asm[k]?.sys.panel === id); }
   openness() { const l = Object.values(this.panel).filter(p => p.target !== undefined && moves(p)); return l.reduce((s, p) => s + p.s.x, 0) / l.length; }
@@ -110,11 +111,14 @@ export class Craft {
       for (const m of A.mats) m.userData.fade.value = A.fade.x;
     }
     for (const [id, p] of Object.entries(this.panel)) { if (ease(p.fade, this.selected || this.kept ? (this.goesWith(id) ? 0 : 1) : 0, dt, 7)) moving = true; for (const m of this.panelMats[id]) if (m.userData.fade) m.userData.fade.value = p.fade.x; }
+    // the stands and the shadow step back too when something is chosen
+    { const back = this.back ??= { x: 0, v: 0 }; if (ease(back, this.selected || this.kept ? 1 : 0, dt, 7)) moving = true; if (this.stand) this.stand.material.userData.fade.value = back.x; this.stage.floor.material.opacity = .3 - .18 * back.x; }
     // the field and everything it drives
     if (ease(this.f, this.field ? 1 : 0, dt, this.field ? 2.2 : 3)) moving = true;
     if (ease(this.th, this.field ? .62 : 0, dt, 1.8)) moving = true;
     if (ease(this.brake, this.brakeOn ? 1 : 0, dt, 5)) moving = true;
     if (ease(this.fly, this.field ? 1 : 0, dt, this.field ? 1.4 : .8)) moving = true;
+    for (const m of this.shell.fieldGlow) { m.emissiveIntensity = .9 * this.f.x; m.opacity = this.f.x; }
     U.uField.value = this.f.x; U.uThrust.value = this.th.x; U.uFly.value = this.fly.x; U.uTime.value = this.clock;
     const live = this.f.x + this.fly.x > .002;
     const was = this.rise; this.root.position.y = this.rise = HOVER * Math.min(1, Math.max(0, (this.f.x - .35) / .65));

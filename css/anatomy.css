@@ -7,7 +7,7 @@
 .anatomy.is-dragging .anat__stage { cursor: grabbing; }
 .anat__lines { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
 .anat__lines path { fill: none; stroke: var(--ink); stroke-width: 1; opacity: 0; transition: opacity .35s; }
-.anat__lines circle { fill: var(--yellow); stroke: var(--ink); stroke-width: 1.5; opacity: 0; transition: opacity .35s; }
+.anat__lines circle { fill: #fff; stroke: var(--blue); stroke-width: 2; opacity: 0; transition: opacity .35s; }
 .anat__lines .on { opacity: 1; }
 .anat__lines path.on { opacity: .75; }
 .anat__tags { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
@@ -42,9 +42,12 @@
 .anat__card dt { font-size: 14px; color: var(--ink-2); }
 .anat__card dd i { font: 400 1.05em/1 var(--f-body); }
 .anat__card dd { margin: 0; font: 400 13.5px/1.3 var(--f-display); color: var(--blue); text-align: right; }
-.anat__step { display: flex; gap: 8px; }
+.anat__step { display: none; gap: 8px; margin-bottom: 14px; }
+.anatomy[data-mode="part"] .anat__step { display: flex; }
+.anat__how { display: none; }
 .anat__step button, .anat__bar button { height: 38px; padding: 0 16px; background: rgba(255,255,255,.9); border: 1px solid var(--line-2); font: 600 14px/1 var(--f-body); color: var(--ink); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%); transition: background .2s, color .2s; }
-.anat__step button:hover, .anat__bar button:hover { background: var(--ink); color: #fff; }
+@media (hover: hover) { .anat__step button:hover, .anat__bar button:hover { background: var(--ink); color: #fff; } }
+.anat__step button:active, .anat__bar button:active { background: var(--ink); color: #fff; }
 .anatomy[data-mode="part"] .h2, .anatomy[data-mode="part"] .anat__intro > .section-num, .anatomy[data-mode="part"] .anat__chapters { display: none; }
 
 .anat__foot { margin-top: auto; }
@@ -63,9 +66,9 @@
 /* controls */
 .anat__bar { position: absolute; z-index: 3; right: var(--gutter); bottom: 26px; display: flex; gap: 8px; }
 .anat__bar [data-act="field"] { background: var(--yellow); border-color: var(--yellow); }
-.anat__bar [data-act="field"]:hover { background: var(--ink); }
+@media (hover: hover) { .anat__bar [data-act="field"]:hover { background: var(--ink); } }
 .anat__bar [data-act="open"] { background: var(--blue); border-color: var(--blue); color: #fff; }
-.anat__bar [data-act="open"]:hover { background: var(--ink); }
+@media (hover: hover) { .anat__bar [data-act="open"]:hover { background: var(--ink); } }
 .anat__zoom { display: flex; margin-left: 10px; }
 .anat__zoom button { width: 38px; padding: 0; clip-path: none; margin-left: -1px; font-size: 17px; }
 .anat__zoom [data-act="fit"] { width: 52px; font-size: 13px; }
@@ -78,18 +81,20 @@
 .anat__load { position: absolute; z-index: 1; left: 62%; top: 50%; width: 180px; height: 2px; margin-left: -90px; background: var(--line-2); transition: opacity .4s; }
 .anat__load::before { content: ""; position: absolute; inset: 0; background: var(--blue); transform: scaleX(var(--built, 0)); transform-origin: left; transition: transform .2s; }
 .is-built .anat__load, .no-3d .anat__load { opacity: 0; }
-.anat__still { display: none; height: auto; -webkit-mask: radial-gradient(closest-side, #000 72%, transparent); mask: radial-gradient(closest-side, #000 72%, transparent); }
+.anat__still { display: none; height: auto; mask: linear-gradient(90deg, transparent, #000 5% 95%, transparent), linear-gradient(transparent, #000 14% 84%, transparent); mask-composite: intersect; }
 .anatomy.no-3d { background: #fdfdff; }
 .no-3d .anat__still { display: block; position: absolute; right: 0; top: 50%; width: 68%; transform: translateY(-50%); }
 .no-3d .anat__bar, .no-3d .anat__tags, .no-3d .anat__lines { display: none; }
 
 /* the craft can pass behind the site's hint: give it paper to stand on */
 @media (min-width: 901px) {
+  .anat__bar::before { content: ""; position: absolute; z-index: -1; inset: -10px; background: rgba(250,251,254,.94); opacity: 0; transition: opacity .4s; pointer-events: none; } .is-close .anat__bar::before { opacity: 1; }
+  .is-close .anat__bar button:not([data-act="field"], [data-act="open"]) { background: #fff; }
   body[data-scene="anatomy"]:has(.anatomy.is-close) .hint { position: relative; }
   body[data-scene="anatomy"]:has(.anatomy.is-close) .hint::before { content: ""; position: absolute; z-index: -1; inset: -12px -78px -13px -14px; background: rgba(250,251,254,.93); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); } }
 @media (max-width: 1760px) and (min-width: 901px) { .anat__bar { bottom: 74px; } }
 @media (max-width: 1420px) and (min-width: 901px) { .anat__tag { padding: 0 11px 0 8px; gap: 7px; height: 30px; } .anat__tag b { font-size: 10px; } }
-@media (min-width: 901px) and (max-height: 800px) { .anat__intro { top: 92px; bottom: 82px; } .anat__card p { font-size: 14.5px; margin-bottom: 10px; } .anat__chapters button { padding: 6px 0; } .anat__chapters span { font-size: 13.5px; } .anat__card dl div { padding: 6px 0; } }
+@media (min-width: 901px) and (max-height: 800px) { .anat__intro { top: 92px; bottom: 82px; } .anat__card p { font-size: 14.5px; margin-bottom: 10px; } .anat__chapters button { padding: 6px 0; } .anat__chapters span { font-size: 13.5px; } .anat__card dl div { padding: 6px 0; } .anat__fly dl div:not(:first-child) { display: none; } }
 
 /* phones and small tablets: the picture first, the words in a sheet under it */
 @media (max-width: 900px) {
@@ -99,8 +104,11 @@
   .anat__intro { left: 0; right: 0; top: calc(112px + 40dvh); bottom: 76px; width: auto; padding: 12px var(--gutter) 18px; overflow-y: auto; background: linear-gradient(rgba(255,255,255,.0), rgba(255,255,255,.94) 26px); }
   .anat__intro .section-num { display: none; }
   .scene.anatomy .h2 { position: fixed; top: 84px; left: var(--gutter); font-size: 23px; } .scene.anatomy .h2 br { display: none; }
-  .anat__card { margin-top: 0; } .anat__card p { font-size: 15.5px; }
-  .anat__step button { height: 44px; }
+  .anat__card { margin-top: 0; } .anat__card p { font-size: 15.5px; } .anat__fly { display: none; }
+  /* in a part view the bottom bar holds previous, next and whole craft */
+  .anat__step { position: absolute; z-index: 3; left: var(--gutter); bottom: 16px; margin: 0; gap: 6px; } .anat__step button { height: 44px; min-width: 48px; padding: 0 14px; background: #fff; }
+  .anatomy[data-mode="part"] .anat__bar { display: none; }
+  .coarse .anat__how { display: block; position: absolute; z-index: 3; top: 112px; left: var(--gutter); margin: 0; font-size: 14.5px; color: var(--ink-2); transition: opacity .4s; pointer-events: none; } .is-touched .anat__how, .no-3d .anat__how { opacity: 0; }
   .anat__foot { margin-top: 8px; }
   .anat__chapters { display: flex; gap: 6px; overflow-x: auto; margin: 0 calc(var(--gutter) * -1) 10px; padding: 0 var(--gutter); scrollbar-width: none; }
   .anatomy[data-mode="part"] .anat__chapters { display: none; }
@@ -118,6 +126,6 @@
 @media (min-width: 600px) and (max-width: 900px) and (orientation: portrait) { .anat__intro { top: calc(112px + 50dvh); } }
 @media (max-width: 900px) and (orientation: landscape) {
   .anat__intro { right: auto; top: 0; bottom: 0; width: 44%; padding: 74px 20px 16px var(--gutter); background: linear-gradient(90deg, rgba(249,251,254,.97) 82%, rgba(249,251,254,0)); } .scene.anatomy .h2 { position: static; margin-bottom: 8px; font-size: 20px; } .anatomy[data-mode="part"] .h2 { display: none; }
-  .anat__card p { font-size: 14.5px; line-height: 1.5; } .anat__bar { left: 46%; } .scene.anatomy::after { display: none; }
+  .anat__card p { font-size: 14.5px; line-height: 1.5; } .anat__bar, .anat__step { left: 46%; } .coarse .anat__how { left: 46%; top: 72px; } .scene.anatomy::after { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .anat__card.in > * { animation: none; } }

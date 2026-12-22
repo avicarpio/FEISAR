@@ -127,7 +127,7 @@ function frames(a) {
     for (const q of [-1, 1]) { a.box([x, C[1] + .001, C[2] + q * .057], [.026, .034, .02], { mat: 'white', r: .003 }); a.box([x, C[1] + .001, C[2] + q * .057], [.027, .002, .021], { mat: 'dark', r: 0 }); screw(a, [x, C[1] + .018, C[2] + q * .058], Y, .0062); }
     a.lathe([x, .65, C[2]], Y, [[0, 0], [0, .009], [.007, .009], [.007, 0]], { mat: 'steel', seg: 12 }); a.torus([x, .668, C[2]], X, .0125, .0034, { mat: 'steel', seg: 20, sides: 6 });
   }
-  a.part('Outer torque motor', 'Pushes on the wheel through the gimbal; the push comes out as steering.');
+  a.part('Outer torque motor', 'Holds the housing still while the drive motor spins the wheel up.');
   const o = [.292, C[1], C[2]];
   a.lathe(o, X, [[0, .02], [0, .058], [.003, .061], [.022, .061], [.025, .058], [.025, .047], [.006, .047], [.006, .02]], { mat: 'gun', seg: 40 });
   for (let i = 0; i < 30; i++) { const t = (i + .5) / 30 * TAU; a.box(at(.3045, .0625, t), [.003, .006, .016], { mat: 'gun', dir: X, up: out(t), r: 0 }); }
@@ -333,7 +333,7 @@ function cryocooler(a) {
   a.lathe(cr(-.131), X, b, { mat: 'steel', seg: 28 });
   a.part('First stage', 'From warm to 80 kelvin.');
   a.lathe(cr(-.105), X, [[0, 0], [0, .042], [.007, .042], [.007, .033], [.066, .033], [.066, .04], [.07, .046], [.076, .046], [.076, 0]], { mat: 'steel', seg: 32 }); ringOf(a, cr(-.098), X, .0375, 10, .003); a.lathe(cr(-.036), X, [[0, .046], [0, .0475], [.005, .0475], [.005, .046]], { mat: 'copper', seg: 32 });
-  a.part('Second stage', 'From 80 down to 40 kelvin, where the coils lose all resistance.');
+  a.part('Second stage', 'From 80 down to 40 kelvin. That cold, the tape in the coils loses all its resistance.');
   a.lathe(cr(-.029), X, [[0, 0], [0, .022], [.075, .022], [.075, .03], [.081, .03], [.081, 0]], { mat: 'steel', seg: 28 });
   const c = []; for (let i = 0; i <= 5; i++) c.push([.081 + i * .003, i % 2 ? .026 : .02]); a.lathe(cr(-.029), X, c, { mat: 'steel', seg: 24 });
   a.part('Radiation shield', 'Gold foil jacket, cut open here; mirrors heat back out.');
@@ -393,7 +393,7 @@ function pump(a, o, s, side, name, note, shell) {
 }
 const PA = [.146, .19, -.56], PB = [-.146, .19, -.735];
 function coldPump(a) {
-  pump(a, PA, 1, 1, 'Helium pump', 'Pushes 40-kelvin helium round every coil on the craft.', 'steel');
+  pump(a, PA, 1, 1, 'Helium pump', 'Pushes 40-kelvin helium round the keel coils, the bank and the two wing coils.', 'steel');
   a.part('Cold pipes', 'Coolant blue. Vacuum-jacketed, so no frost forms on them.');
   a.pipe([[.146, .176, -.46], [.146, .176, -.495], [.07, .19, -.495], [.07, .19, -.56], [.105, .19, -.56]], .0095, { mat: 'cyan', fx: 5, bend: .016 });
   a.pipe([[.146, .238, -.522], [.146, .276, -.522], [.095, .276, -.522], [.095, .276, -.42], [.095, .247, -.42]], .0095, { mat: 'cyan', fx: 5, bend: .016 });
@@ -437,7 +437,7 @@ function hotLoop(a) {
   a.pipe([[-.146, .234, -.773], [-.146, ho[1], -.773], [ho[0], ho[1], -.815]], r, { mat: 'steel', bend: .014 });
   a.part('Ceramic lagging', 'Fibre blanket and foil bands: 620 kelvin inside, warm to the touch outside.');
   wrap(a, [hi[0], .25, -.765], [hi[0], .25, -.752], .015);
-  a.part('Hot coupling, in', 'From the chamber jacket.'); coupling(a, hi, [0, 0, -1], .05, 'orange', [[-.081, .248, -.812], [0, 0, -1]]); a.part('Hot coupling, out', 'To the intake exchanger and the pod radiators.'); coupling(a, ho, [0, 0, -1], .05, 'orange', [[-.109, .264, -.812], [0, 0, -1]]);
+  a.part('Hot coupling, in', 'From the engine chamber, at 620 K.'); coupling(a, hi, [0, 0, -1], .05, 'orange', [[-.081, .248, -.812], [0, 0, -1]]); a.part('Hot coupling, out', 'To the port radiator, then the starboard one, then back to the engine.'); coupling(a, ho, [0, 0, -1], .05, 'orange', [[-.109, .264, -.812], [0, 0, -1]]);
   a.part('Coupling bracket', 'Takes the pull of the hoses, so the pipes never feel it.'); a.plate([-.095, .256, -.812], X, Y, Asm.rect(.15, .046, .01), .005, { mat: 'gun', holes: [{ c: [.05, -.006], r: .0135 }, { c: [-.05, .006], r: .0135 }] }); a.beam([-.095, .137, -.8095], [-.095, .236, -.8095], .018, .006, { mat: 'gun', up: Z }); a.box([-.095, .14, -.803], [.03, .006, .022], { mat: 'gun' }); screw(a, [-.095, .143, -.799], Y, .0036);
 }
 

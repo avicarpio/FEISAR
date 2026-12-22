@@ -30,6 +30,16 @@ const FX = `
     else { float w = fract(vFx.y * 2.1 - uTime * (k == 5 ? .55 : 1.1)), p = smoothstep(.55, .95, w) * (1. - smoothstep(.95, 1., w)); lit = p * uField * .9; glow = (k == 2 ? vec3(1.6, .75, .02) : k == 5 ? vec3(.05, .75, 1.3) : vec3(.9, 1., 1.25)) * p * uField; }
     diffuseColor.rgb *= 1. - .9 * lit; totalEmissiveRadiance += glow;
   }`;
+/** the windows in the belly, straight under the lift coils: two in the keel, a round one in each pod (see lift.js) */
+const WINDOWS = `bool window(vec3 p) {
+  if (p.y < .06 && abs(p.x) < .2835 && (p.z < 2.342 && p.z > .81 || p.z < .762 && p.z > -.77)) return true;
+  vec3 q = vec3(abs(p.x) - 1.075, p.y + .0857, p.z + 1.615), n = vec3(.40013, .91563, .04029); float h = dot(q, n); return abs(h) < .07 && length(q - n * h) < .27;
+}\n`;
+export function windowed(m) {
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey?.();
+  m.onBeforeCompile = (sh, r) => { was?.(sh, r); sh.vertexShader = 'varying vec3 vWin;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWin = position;'); sh.fragmentShader = 'varying vec3 vWin;\n' + WINDOWS + sh.fragmentShader.replace('void main() {', 'void main() {\n if (window(vWin)) discard;'); };
+  m.customProgramCacheKey = () => `win-${key}`; return m;
+}
 function patch(m, { attrs = true, id = 0, inner = false } = {}) {
   m.userData.fade = { value: 0 }; m.userData.id = { value: id }; m.userData.cut = { value: -99 };
   m.onBeforeCompile = sh => {
@@ -41,7 +51,7 @@ function patch(m, { attrs = true, id = 0, inner = false } = {}) {
       if (vFx.x > 8.5) {
         vec3 g = abs(normalize(vNormal)); vec2 q = vCraft.zy; float vert = abs(vCraftN.y); q = vert > .72 ? vCraft.zx : vCraft.zy / max(.35, length(vCraftN.xz));
         q *= 7.5; vec3 l = abs(fract(vec3(q.y, q.y * .5 + q.x * .866, q.y * .5 - q.x * .866)) - .5); float e = min(l.x, min(l.y, l.z)), w = fwidth(e) * 1.2 + .035, rib = 1. - smoothstep(w, w + fwidth(e) * 1.5 + .012, e);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.28 + .03, rib * smoothstep(.34, .06, fwidth(e)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.28 + .03, rib * smoothstep(.17, .05, fwidth(e)));
       }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMat.y;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.x;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FX);
     f = f.replace('#include <opaque_fragment>', `
       if (PART >= uHover.x && PART <= uHover.y) outgoingLight = mix(outgoingLight, vec3(.0, .24, .78), .16) + vec3(.0, .015, .05);
@@ -129,7 +139,9 @@ void main() {
   float ao = mix(1., texture(tAO, vUv).r, uAoK);
   // ink: compare the pixel with its right, upper and diagonal neighbours
   vec4 r = texture(tInfo, vUv + vec2(uPx.x, 0.)), u = texture(tInfo, vUv + vec2(0., uPx.y)), d = texture(tInfo, vUv + uPx);
-  float fade = max(max(floor(c.z), floor(r.z)), max(floor(u.z), floor(d.z)));
+  // an edge pixel is an average with the empty background: divide by its cover before reading whether the part is pale
+  vec4 cover = max(vec4(col.a, texture(tColor, vUv + vec2(uPx.x, 0.)).a, texture(tColor, vUv + vec2(0., uPx.y)).a, texture(tColor, vUv + uPx).a), .05);
+  vec4 pale = floor(vec4(c.z, r.z, u.z, d.z) / cover + .02); float fade = max(max(pale.x, pale.y), max(pale.z, pale.w));
   float idd = max(abs(fract(c.z) - fract(d.z)), abs(fract(r.z) - fract(u.z)));
   float z = min(min(c.w < .01 ? 1e3 : c.w, r.w < .01 ? 1e3 : r.w), min(u.w < .01 ? 1e3 : u.w, d.w < .01 ? 1e3 : d.w));
   float j1 = abs(c.w - d.w), j2 = abs(r.w - u.w), jump = max(j1, j2);

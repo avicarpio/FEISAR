@@ -167,7 +167,7 @@ export function buildSensors(a) {
     a.box([s * .2275, .0885, 4.0965], [.036, .148, .009], { mat: 'grey', dir: FWD, up: [-s * .28, 1, 0], r: .0015 }); for (const y of [.03, .068, .108, .148]) nut(a, [s * (.2275 - (y - .0885) * .28 + .009), y, 4.101], FWD, .0068);
   }
   a.beam([-.2, .044, 4.133], [.2, .044, 4.133], .024, .022, { mat: 'grey' }); for (const s of [-1, 1]) a.box([s * .204, .044, 4.133], [.006, .036, .038], { mat: 'gun', r: .001 });
-  a.part('Upper stays', 'Rods with rubber bushes. They stop the face plate nodding at 350 km/h.');
+  a.part('Upper stays', 'Rods with rubber bushes. They stop the face plate shaking at top speed.');
   for (const s of [-1, 1]) {
     const p = V(s * .163, .362, 4.108), q = V(...e(s * .1, .243, -.074)), d = q.clone().sub(p).normalize();
     a.box([s * .163, .362, 4.0965], [.03, .046, .009], { mat: 'grey', dir: FWD, up: [-s * .28, 1, 0], r: .0015 }); for (const y of [-.016, .016]) nut(a, [s * (.163 - y * .28), .362 + y, 4.101], FWD, .0055);
@@ -278,7 +278,7 @@ function drum(a) {
     for (let i = 0; i < 20; i++) { const q = i / 20 * TAU; a.box([s * .1685, py + Math.cos(q) * .038, pz + Math.sin(q) * .038], [.0035, .003, .015], { mat: 'dark', dir: w, up: [0, Math.cos(q), Math.sin(q)], r: 0 }); }
     a.lathe([s * .1785, py, pz], w, [[0, .0325], [.0035, .0325], [.0055, .0305], [.0055, .015]], { mat: 'blue', seg: 32 }); nuts(a, [s * .184, py, pz], w, .0255, 6, .003, { phase: .5 });
     a.lathe([s * .184, py, pz], w, [[0, .0165], [.004, .0165], [.005, .0125], [.008, .0125], [.008, 0]], { mat: 'steel', seg: 6 });
-    a.part('Coil feed', 'Yellow means power: 600 V at up to 200 A.');
+    a.part('Coil feed', 'Yellow means power: 900 V at up to 130 A.');
     a.pipe([[s * .19, py, pz], [s * .2065, py, pz], [s * .2065, py, pz - .024]], .0088, { mat: 'gun', bend: .012, sides: 9 }); const q = plug(a, [s * .2065, py, pz - .02], AFT, .0095); socket(a, [X, SERVO.power, SERVO.z], w, .0105); const p = plug(a, [X + s * .0095, SERVO.power, SERVO.z], w, .0095);
     wire(a, [q, add(q, AFT, .02), [s * .207, .14, 3.625], [s * .203, .136, 3.578], add(p, w, .012), p], .0066, { mat: 'yellow', fx: 2 });
     a.part('Servo lead'); a.box([s * .167, py + .042, pz], [.02, .014, .026], { mat: 'gun', r: .001 }); socket(a, [X, SERVO.data, SERVO.z], w, .0085); const p2 = plug(a, [X + s * .0075, SERVO.data, SERVO.z], w, .0075), q2 = plug(a, [s * .167, py + .042, pz - .013], AFT, .0068);
@@ -292,7 +292,7 @@ function driver(a) {
   a.part('Coil driver', 'Switches the coil current. It shares the fast bus with the emitters.');
   a.box([0, .117, Zc], [.258, .158, .082], { mat: 'grey', r: .004 }); for (const s of [-1, 1]) { a.box([s * .1, .02, Zc], [.034, .036, .062], { mat: 'gun', r: .002 }); a.box([s * .1, .0055, Zc], [.06, .007, .078], { mat: 'gun', r: .001 }); for (const z of [-.03, .03]) nut(a, [s * .123, .009, Zc + z], UPY, .0052); }
   a.box([0, .117, Zc + .0425], [.232, .132, .004], { mat: 'slate', r: .001 }); for (const x of [-.106, 0, .106]) for (const y of [.059, .175]) nut(a, [x, y, Zc + .0445], FWD, .004); a.box([0, .117, Zc - .0415], [.2, .11, .003], { mat: 'slate', r: .001 });
-  a.decal([.066, .15, Zc + .0445], PORT, UPY, .024, ['600 V', 'WAIT 60 S'], { style: 'warn' });
+  a.decal([.066, .15, Zc + .0445], PORT, UPY, .024, ['900 V', 'WAIT 60 S'], { style: 'warn' });
   a.part('Driver heat sink'); a.box([0, .1995, Zc], [.262, .008, .086], { mat: 'dark', r: .0015 }); for (let i = 0; i < 13; i++) a.box([-.12 + i * .02, .2165, Zc], [.0052, .028, .08], { mat: 'dark', r: .001 });
   for (const z of [-.02, .02]) for (const s of [-1, 1]) a.cyl([s * .122, .2165, Zc + z], [s * .128, .2165, Zc + z], .0036, { mat: 'copper', seg: 8 });
   makersPlate(a, [.129, .176, Zc], AFT, UPY, .06, .019, ['LEVITRON'], { style: 'plate', mat: 'steel' });
